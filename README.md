@@ -1,6 +1,14 @@
-# NeoNoto
+<p align="center">
+  <img src="docs/icon.png" alt="NeoNoto app icon" width="128" height="128">
+</p>
 
-A beautiful and simple plain text editor for macOS written in Swift.
+<h1 align="center">NeoNoto</h1>
+
+<p align="center"><strong>The new version of the OG Noto text editor.</strong></p>
+
+<p align="center">A beautiful and simple plain text editor for macOS, written in Swift.</p>
+
+---
 
 NeoNoto is a rebranded fork of [Noto](https://www.brunophilipe.com/software/noto) by [Bruno Philipe](https://www.brunophilipe.com), modernized to Swift 5, Swift Package Manager, and Sparkle 2. It is licensed under the GNU GPL v3 — see `LICENSE`.
 
