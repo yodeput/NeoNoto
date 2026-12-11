@@ -23,13 +23,6 @@ Some of the features in NeoNoto include:
 * Advanced indentation (multiple selection support).
 * Configurable printing settings print with/without theme colors, rewrap contents to fit page at 100% zoom, show line numbers, etc...).
 
-## To-Do
-
-Features planned to be implemented:
-
-* Touch bar support.
-* Multi-caret editing.
-
 ## Compiling the Project
 
 To compile NeoNoto you should use a recent Xcode (26 or newer). The project uses Swift Package Manager for its dependencies (Sparkle 2), which Xcode resolves automatically — no `pod install` needed.
@@ -56,16 +49,18 @@ git tag v1.2.3
 git push origin v1.2.3
 ```
 
-The workflow builds a **universal** (Apple silicon + Intel) DMG, signs it with the Sparkle EdDSA key, and publishes:
+The workflow builds three DMGs, **Apple silicon** (`-arm64`), **Intel** (`-intel`) and **universal**, signs each with the Sparkle EdDSA key, and publishes:
 
-* a GitHub Release with the `NeoNoto-<version>-universal.dmg` download, and
+* a GitHub Release with all three `NeoNoto-<version>-{arm64,intel,universal}.dmg` downloads, and
 * the appcast + release notes to GitHub Pages (`https://yodeput.github.io/NeoNoto/appcast.xml`), which the built-in Sparkle 2 updater checks automatically.
 
 > No Apple Developer Program membership is required: builds are ad-hoc signed. A DMG downloaded through a browser is quarantined by Gatekeeper, so on first launch right-click the app and choose **Open** (or use *System Settings → Privacy & Security → Open Anyway*). The Sparkle EdDSA signature still guarantees the integrity of app updates.
 
 The `SPARKLE_PRIVATE_KEY` repository secret holds the EdDSA private key (a backup copy is at `~/.NeoNoto-sparkle-private-key.txt`). If it is ever lost, generate a new key pair with Sparkle's `generate_keys`, update `SUPublicEDKey` in `Info.plist`, and ship it with the next release.
 
-Manual runs (via *workflow_dispatch*) only build and upload the DMG as a workflow artifact.
+The appcast lists each architecture as a separate enclosure (`sparkle:os`), so the in-app updater downloads the right build for the Mac it runs on, with the universal DMG as the fallback.
+
+Manual runs (via *workflow_dispatch*) only build and upload the three DMGs as workflow artifacts.
 
 ## Under Development
 

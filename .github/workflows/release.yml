@@ -9,11 +9,22 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build & Release (macOS)
+  build:
+    name: Build (${{ matrix.label }})
     runs-on: macos-latest
-    env:
-      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: arm64
+            archs: arm64
+            suffix: arm64
+          - label: intel
+            archs: x86_64
+            suffix: intel
+          - label: universal
+            archs: arm64 x86_64
+            suffix: universal
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,7 +45,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
 
-      - name: Build NeoNoto (universal binary)
+      - name: Build NeoNoto
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           BUILD: ${{ steps.ver.outputs.build }}
@@ -46,7 +57,7 @@ jobs:
             -configuration Release \
             -destination 'platform=macOS' \
             -derivedDataPath build \
-            ARCHS="arm64 x86_64" \
+            ARCHS="${{ matrix.archs }}" \
             ONLY_ACTIVE_ARCH=NO \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD"
@@ -55,6 +66,12 @@ jobs:
         run: |
           APP="build/Build/Products/Release/NeoNoto.app"
           lipo -info "$APP/Contents/MacOS/NeoNoto"
+          lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/NeoNoto" && EXPECT="arm64 x86_64" || EXPECT=""
+          case "${{ matrix.archs }}" in
+            "arm64 x86_64") [ "$EXPECT" = "arm64 x86_64" ] || { echo "universal build is missing an arch"; exit 1; } ;;
+            arm64)          lipo -verify_arch arm64 "$APP/Contents/MacOS/NeoNoto" || { echo "arm64 build lacks arm64"; exit 1; } ;;
+            x86_64)         lipo -verify_arch x86_64 "$APP/Contents/MacOS/NeoNoto" || { echo "intel build lacks x86_64"; exit 1; } ;;
+          esac
           echo "version: $(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
           echo "build:   $(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")"
           echo "bundle:  $(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")"
@@ -72,22 +89,69 @@ jobs:
             -volname "NeoNoto" \
             -srcfolder "$STAGING" \
             -ov -format UDZO \
-            "NeoNoto-${VERSION}-universal.dmg"
+            "NeoNoto-${VERSION}-${{ matrix.suffix }}.dmg"
 
-      - name: Sign update with Sparkle EdDSA key
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeoNoto-${{ steps.ver.outputs.version }}-${{ matrix.suffix }}
+          path: NeoNoto-${{ steps.ver.outputs.version }}-${{ matrix.suffix }}.dmg
+          if-no-files-found: error
+
+  release:
+    name: Sign & Release
+    needs: build
+    runs-on: macos-latest
+    env:
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+    steps:
+      - name: Resolve version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.$GITHUB_RUN_NUMBER-dev"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Download DMGs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: NeoNoto-${{ steps.ver.outputs.version }}-*
+          merge-multiple: true
+
+      - name: Inspect DMGs
+        run: |
+          ls -la NeoNoto-*.dmg
+          for f in NeoNoto-*.dmg; do
+            echo "--- $f"
+            hdiutil attach -nobrowse -readonly -mountpoint /tmp/mnt "$f" >/dev/null
+            lipo -info /tmp/mnt/NeoNoto.app/Contents/MacOS/NeoNoto
+            hdiutil detach /tmp/mnt >/dev/null
+          done
+
+      - name: Sign updates with Sparkle EdDSA key
         if: env.SPARKLE_PRIVATE_KEY != ''
-        env:
-          VERSION: ${{ steps.ver.outputs.version }}
         run: |
           curl -sL -o sparkle.tar.xz https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz
           tar -xf sparkle.tar.xz
           printf '%s' "$SPARKLE_PRIVATE_KEY" > priv.key
-          SIGNATURE="$(bin/sign_update "NeoNoto-${VERSION}-universal.dmg" -f priv.key \
-            | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
-          LENGTH="$(stat -f%z "NeoNoto-${VERSION}-universal.dmg")"
-          echo "signature: ${SIGNATURE:0:24}… (length $LENGTH)"
-          echo "ED_SIGNATURE=$SIGNATURE" >> "$GITHUB_ENV"
-          echo "ED_LENGTH=$LENGTH" >> "$GITHUB_ENV"
+          : > signatures.env
+          for f in NeoNoto-*.dmg; do
+            SIG="$(bin/sign_update "$f" -f priv.key | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
+            LEN="$(stat -f%z "$f")"
+            case "$f" in
+              *-arm64.dmg)    KEY="ARM64" ;;
+              *-intel.dmg)    KEY="INTEL" ;;
+              *-universal.dmg) KEY="UNIVERSAL" ;;
+            esac
+            echo "SIG_${KEY}=${SIG}" >> signatures.env
+            echo "LEN_${KEY}=${LEN}" >> signatures.env
+            echo "$f: ${SIG:0:24}… (length $LEN)"
+          done
+          cat signatures.env >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
@@ -99,7 +163,9 @@ jobs:
           gh release create "$TAG" \
             --title "NeoNoto ${VERSION}" \
             --generate-notes \
-            "NeoNoto-${VERSION}-universal.dmg"
+            NeoNoto-"${VERSION}"-arm64.dmg \
+            NeoNoto-"${VERSION}"-intel.dmg \
+            NeoNoto-"${VERSION}"-universal.dmg
 
       - name: Generate appcast and release notes page
         if: startsWith(github.ref, 'refs/tags/')
@@ -109,7 +175,8 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
           BUILD: ${{ steps.ver.outputs.build }}
         run: |
-          DMG_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/NeoNoto-${VERSION}-universal.dmg"
+          REPO="${GITHUB_REPOSITORY}"
+          BASE="https://github.com/${REPO}/releases/download/${TAG}"
           NOTES_URL="https://yodeput.github.io/NeoNoto/releases/${TAG}.html"
           DATE="$(date -u '+%a, %d %b %Y %H:%M:%S +0000')"
           NOTES_BODY="$(gh release view "$TAG" --json body -q .body)"
@@ -126,12 +193,20 @@ jobs:
             printf '</pre></body></html>\n'
           } > "site/releases/${TAG}.html"
 
+          enclosure() { # $1 = os (empty for the universal fallback), $2 = file suffix, $3 = signature, $4 = length
+            local os_attr=""
+            [ -n "$1" ] && os_attr=" sparkle:os=\"$1\""
+            cat <<XML
+                  <enclosure url="${BASE}/NeoNoto-${VERSION}-${2}.dmg"${os_attr} sparkle:edSignature="${3}" length="${4}" type="application/octet-stream" />
+          XML
+          }
+
           cat > site/appcast.xml <<XML
           <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
           <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
             <channel>
               <title>NeoNoto</title>
-              <link>https://github.com/${GITHUB_REPOSITORY}/releases/latest</link>
+              <link>https://github.com/${REPO}/releases/latest</link>
               <description>Most recent changes to NeoNoto</description>
               <language>en</language>
               <item>
@@ -140,7 +215,9 @@ jobs:
                 <pubDate>${DATE}</pubDate>
                 <sparkle:version>${BUILD}</sparkle:version>
                 <sparkle:shortVersionString>${VERSION}</sparkle:shortVersionString>
-                <enclosure url="${DMG_URL}" sparkle:edSignature="${ED_SIGNATURE}" length="${ED_LENGTH}" type="application/octet-stream" />
+          $(enclosure arm64 arm64 "$SIG_ARM64" "$LEN_ARM64")
+          $(enclosure x86_64 intel "$SIG_INTEL" "$LEN_INTEL")
+          $(enclosure "" universal "$SIG_UNIVERSAL" "$LEN_UNIVERSAL")
               </item>
             </channel>
           </rss>
@@ -171,10 +248,3 @@ jobs:
           git -C "$PAGES" add appcast.xml releases
           git -C "$PAGES" commit -m "appcast for ${TAG}" || echo "no changes to publish"
           git -C "$PAGES" push "$REPO_URL" gh-pages
-
-      - name: Upload artifacts (manual runs)
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: NeoNoto-${{ steps.ver.outputs.version }}
-          path: NeoNoto-${{ steps.ver.outputs.version }}-universal.dmg
