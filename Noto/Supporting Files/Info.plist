@@ -82,7 +82,5 @@
 	</dict>
 	<key>SUFeedURL</key>
 	<string>https://www.brunophilipe.com/software/noto/updates/appcast.xml</string>
-	<key>SUPublicDSAKeyFile</key>
-	<string>dsa_pub.pem</string>
 </dict>
 </plist>

@@ -21,7 +21,6 @@
 
 import Cocoa
 import CCNPreferencesWindowController
-import TRexAboutWindowController
 
 #if SPARKLE
 import Sparkle
@@ -34,6 +33,9 @@ class AppDelegate: NSObject, NSApplicationDelegate
 {
 	fileprivate let preferencesController = CCNPreferencesWindowController()
 	fileprivate let aboutWindowController = TRexAboutWindowController(windowNibName: "PFAboutWindow")
+	#if SPARKLE
+	private let updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+	#endif
 
 	@IBOutlet weak var disabledInfoBarMenuItem: NSMenuItem!
 	@IBOutlet weak var hudInfoBarMenuItem: NSMenuItem!
@@ -222,7 +224,7 @@ extension AppDelegate
 	@IBAction func checkForUpdates(_ sender: Any)
 	{
 		#if SPARKLE
-		SUUpdater.shared().checkForUpdates(sender)
+		updaterController.updater.checkForUpdates()
 		#endif
 	}
 

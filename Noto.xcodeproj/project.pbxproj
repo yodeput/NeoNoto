@@ -14,7 +14,6 @@
 		150CFAC31E2A83CF000B69E5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 150CFAC21E2A83CF000B69E5 /* Assets.xcassets */; };
 		150CFAC61E2A83CF000B69E5 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 150CFAC41E2A83CF000B69E5 /* MainMenu.xib */; };
 		151CCF2C1F6DD8F4002D006D /* ModifiableIndentationTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98CC1E8748DF00E3B7B3 /* ModifiableIndentationTest.swift */; };
-		15260C3F1EE0EE9700A91CE6 /* dsa_pub.pem in Resources */ = {isa = PBXBuildFile; fileRef = 15260C3A1EE0EE5300A91CE6 /* dsa_pub.pem */; };
 		15276E5F1E5BBEEF0032EDE4 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15276E5E1E5BBEEF0032EDE4 /* Preferences.swift */; };
 		15276E621E5BCD120032EDE4 /* BackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15276E611E5BCD120032EDE4 /* BackgroundView.swift */; };
 		15276E671E5CD5380032EDE4 /* NSColor+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15276E661E5CD5380032EDE4 /* NSColor+Additions.swift */; };
@@ -85,8 +84,6 @@
 		15DC98C31E8747F100E3B7B3 /* Unit_Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98C21E8747F100E3B7B3 /* Unit_Tests.swift */; };
 		15DC98CB1E87482500E3B7B3 /* NSTextStorage+Indentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */; };
 		15DC98CE1E874AC400E3B7B3 /* NSTextStorage+Indentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */; };
-		1852DE2DE7333AE950A7808F /* Pods_Noto.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 22F004DD282AB058A760B143 /* Pods_Noto.framework */; };
-		21EBE8B93A180711ACDB3673 /* Pods_Noto__AppStore_.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 67EB833377B9A32060643334 /* Pods_Noto__AppStore_.framework */; };
 		3D7A6029CD140902D1595651 /* PrintAccessoryViewController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 3D7A6E4F599223E8955B91C5 /* PrintAccessoryViewController.xib */; };
 		3D7A60593288B574BD1DE5EB /* PreferencesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A645CBC040EE9A65603C9 /* PreferencesController.swift */; };
 		3D7A61381C3826217EAF3065 /* ThemePreferencesController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 3D7A63833C2D839F46D6BD18 /* ThemePreferencesController.xib */; };
@@ -102,6 +99,15 @@
 		3D7A6C4EB25C0DC9A582723E /* InfoBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A6F92D0C4987B8C44A013 /* InfoBar.swift */; };
 		3D7A6E8F9C2D3062F8D75744 /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A61EF7B8EEA3C294945D1 /* FileWatcher.swift */; };
 		3D7A6FA7E4CC93640224D624 /* StatusInfoBarController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 3D7A61ED717C8F5AEEB632B7 /* StatusInfoBarController.xib */; };
+		A10000000000000000000005 /* CCNPreferencesWindowController in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000003 /* CCNPreferencesWindowController */; };
+		A10000000000000000000006 /* CCNPreferencesWindowController in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000003 /* CCNPreferencesWindowController */; };
+		A10000000000000000000007 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000004 /* Sparkle */; };
+		A10000000000000000000009 /* TRexAboutWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* TRexAboutWindowController.swift */; };
+		A1000000000000000000000A /* TRexAboutWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* TRexAboutWindowController.swift */; };
+		A1000000000000000000000C /* PFAboutWindow.xib in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* PFAboutWindow.xib */; };
+		A1000000000000000000000D /* PFAboutWindow.xib in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* PFAboutWindow.xib */; };
+		A1000000000000000000000F /* acknowledgements.html in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* acknowledgements.html */; };
+		A10000000000000000000010 /* acknowledgements.html in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* acknowledgements.html */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -121,7 +127,6 @@
 		150CFAC21E2A83CF000B69E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		150CFAC51E2A83CF000B69E5 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		15260C391EE0EE5300A91CE6 /* BumpBuild.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = BumpBuild.sh; sourceTree = "<group>"; };
-		15260C3A1EE0EE5300A91CE6 /* dsa_pub.pem */ = {isa = PBXFileReference; lastKnownFileType = text; path = dsa_pub.pem; sourceTree = "<group>"; };
 		15260C3B1EE0EE5300A91CE6 /* Info-AppStore.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-AppStore.plist"; sourceTree = "<group>"; };
 		15260C3C1EE0EE5300A91CE6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		15260C3D1EE0EE5300A91CE6 /* Noto-AppStore.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Noto-AppStore.entitlements"; sourceTree = "<group>"; };
@@ -157,8 +162,6 @@
 		15DC98C41E8747F100E3B7B3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = "NSTextStorage+Indentation.swift"; path = "Extensions/NSTextStorage+Indentation.swift"; sourceTree = "<group>"; };
 		15DC98CC1E8748DF00E3B7B3 /* ModifiableIndentationTest.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ModifiableIndentationTest.swift; sourceTree = "<group>"; };
-		1841FBBB7A82BE4F9688ED92 /* Pods-Noto (AppStore).release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Noto (AppStore).release.xcconfig"; path = "Pods/Target Support Files/Pods-Noto (AppStore)/Pods-Noto (AppStore).release.xcconfig"; sourceTree = "<group>"; };
-		22F004DD282AB058A760B143 /* Pods_Noto.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Noto.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		3D7A61399A1E660FC68C7C1F /* PrintingView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = PrintingView.swift; path = "View Controllers/Printing/PrintingView.swift"; sourceTree = "<group>"; };
 		3D7A61ED717C8F5AEEB632B7 /* StatusInfoBarController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = StatusInfoBarController.xib; sourceTree = "<group>"; };
 		3D7A61EF7B8EEA3C294945D1 /* FileWatcher.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FileWatcher.swift; sourceTree = "<group>"; };
@@ -175,10 +178,10 @@
 		3D7A6E4F599223E8955B91C5 /* PrintAccessoryViewController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = PrintAccessoryViewController.xib; path = "View Controllers/Printing/PrintAccessoryViewController.xib"; sourceTree = "<group>"; };
 		3D7A6F35748E970A69239B54 /* StatusInfoBarController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StatusInfoBarController.swift; sourceTree = "<group>"; };
 		3D7A6F92D0C4987B8C44A013 /* InfoBar.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InfoBar.swift; sourceTree = "<group>"; };
-		67EB833377B9A32060643334 /* Pods_Noto__AppStore_.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Noto__AppStore_.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		75693DC54529A742F665731A /* Pods-Noto.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Noto.release.xcconfig"; path = "Pods/Target Support Files/Pods-Noto/Pods-Noto.release.xcconfig"; sourceTree = "<group>"; };
-		7ACC5EC4AA259EEAF6DED31D /* Pods-Noto (AppStore).debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Noto (AppStore).debug.xcconfig"; path = "Pods/Target Support Files/Pods-Noto (AppStore)/Pods-Noto (AppStore).debug.xcconfig"; sourceTree = "<group>"; };
-		F3AA2E9A717F7089F7E6D7DB /* Pods-Noto.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Noto.debug.xcconfig"; path = "Pods/Target Support Files/Pods-Noto/Pods-Noto.debug.xcconfig"; sourceTree = "<group>"; };
+		A10000000000000000000008 /* TRexAboutWindowController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TRexAboutWindowController.swift; sourceTree = "<group>"; };
+		A1000000000000000000000B /* PFAboutWindow.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = PFAboutWindow.xib; sourceTree = "<group>"; };
+		A10000000000000000000012 /* LICENSE-TRexAboutWindowController.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSE-TRexAboutWindowController.txt"; sourceTree = "<group>"; };
+		A1000000000000000000000E /* acknowledgements.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = acknowledgements.html; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -186,7 +189,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				1852DE2DE7333AE950A7808F /* Pods_Noto.framework in Frameworks */,
+				A10000000000000000000005 /* CCNPreferencesWindowController in Frameworks */,
+				A10000000000000000000007 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -194,7 +198,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				21EBE8B93A180711ACDB3673 /* Pods_Noto__AppStore_.framework in Frameworks */,
+				A10000000000000000000006 /* CCNPreferencesWindowController in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -214,7 +218,6 @@
 				150CFABA1E2A83CF000B69E5 /* Noto */,
 				15DC98C11E8747F100E3B7B3 /* Unit Tests */,
 				150CFAB91E2A83CF000B69E5 /* Products */,
-				BCE72710A52A2D92235FA696 /* Pods */,
 				5C714300CE77464A75A3EFE4 /* Frameworks */,
 			);
 			sourceTree = "<group>";
@@ -232,6 +235,7 @@
 		150CFABA1E2A83CF000B69E5 /* Noto */ = {
 			isa = PBXGroup;
 			children = (
+				A10000000000000000000011 /* Vendor */,
 				15933C7B1E5B922E00AFF625 /* Application */,
 				15933C781E5B920D00AFF625 /* Document */,
 				15276E601E5BCCFA0032EDE4 /* Views */,
@@ -248,7 +252,7 @@
 			children = (
 				157FD88D1F8FC00E007FDE7F /* Noto.help */,
 				15260C391EE0EE5300A91CE6 /* BumpBuild.sh */,
-				15260C3A1EE0EE5300A91CE6 /* dsa_pub.pem */,
+				A1000000000000000000000E /* acknowledgements.html */,
 				15260C3B1EE0EE5300A91CE6 /* Info-AppStore.plist */,
 				15260C3C1EE0EE5300A91CE6 /* Info.plist */,
 				15260C3D1EE0EE5300A91CE6 /* Noto-AppStore.entitlements */,
@@ -313,6 +317,17 @@
 				15DC98C41E8747F100E3B7B3 /* Info.plist */,
 			);
 			path = "Unit Tests";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000011 /* Vendor */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000008 /* TRexAboutWindowController.swift */,
+				A1000000000000000000000B /* PFAboutWindow.xib */,
+				A10000000000000000000012 /* LICENSE-TRexAboutWindowController.txt */,
+			);
+			name = Vendor;
+			path = Vendor;
 			sourceTree = "<group>";
 		};
 		3D7A607854942D277ED972B4 /* Printing */ = {
@@ -382,21 +397,8 @@
 		5C714300CE77464A75A3EFE4 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				22F004DD282AB058A760B143 /* Pods_Noto.framework */,
-				67EB833377B9A32060643334 /* Pods_Noto__AppStore_.framework */,
 			);
 			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		BCE72710A52A2D92235FA696 /* Pods */ = {
-			isa = PBXGroup;
-			children = (
-				F3AA2E9A717F7089F7E6D7DB /* Pods-Noto.debug.xcconfig */,
-				75693DC54529A742F665731A /* Pods-Noto.release.xcconfig */,
-				7ACC5EC4AA259EEAF6DED31D /* Pods-Noto (AppStore).debug.xcconfig */,
-				1841FBBB7A82BE4F9688ED92 /* Pods-Noto (AppStore).release.xcconfig */,
-			);
-			name = Pods;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -406,19 +408,20 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 150CFACA1E2A83CF000B69E5 /* Build configuration list for PBXNativeTarget "Noto" */;
 			buildPhases = (
-				8752463E9554BA48CC282131 /* [CP] Check Pods Manifest.lock */,
 				150CFAB41E2A83CF000B69E5 /* Sources */,
 				150CFAB51E2A83CF000B69E5 /* Frameworks */,
 				150CFAB61E2A83CF000B69E5 /* Resources */,
 				15257EAF1E9F0D9A002C194B /* ShellScript */,
-				3AD655DB63EFD5F3FC0DCC0F /* [CP] Embed Pods Frameworks */,
-				1558E6F81ECFF14700468F86 /* ShellScript */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			name = Noto;
+			packageProductDependencies = (
+				A10000000000000000000003 /* CCNPreferencesWindowController */,
+				A10000000000000000000004 /* Sparkle */,
+			);
 			productName = Noto;
 			productReference = 150CFAB81E2A83CF000B69E5 /* Noto.app */;
 			productType = "com.apple.product-type.application";
@@ -427,19 +430,19 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 15A0FBA01ED0C46500B1DD8C /* Build configuration list for PBXNativeTarget "Noto (AppStore)" */;
 			buildPhases = (
-				8E944F41D36DBD10F80EBE7F /* [CP] Check Pods Manifest.lock */,
 				15A0FB701ED0C46500B1DD8C /* Sources */,
 				15A0FB901ED0C46500B1DD8C /* Frameworks */,
 				15A0FB921ED0C46500B1DD8C /* Resources */,
 				15A0FB9C1ED0C46500B1DD8C /* ShellScript */,
-				15A0FB9F1ED0C46500B1DD8C /* ShellScript */,
-				D2B2049E783E5F86BEACF00B /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			name = "Noto (AppStore)";
+			packageProductDependencies = (
+				A10000000000000000000003 /* CCNPreferencesWindowController */,
+			);
 			productName = Noto;
 			productReference = 15A0FBA31ED0C46500B1DD8C /* Noto.app */;
 			productType = "com.apple.product-type.application";
@@ -468,33 +471,24 @@
 		150CFAB01E2A83CF000B69E5 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
-				LastSwiftUpdateCheck = 0820;
-				LastUpgradeCheck = 1010;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
 				ORGANIZATIONNAME = "Bruno Philipe";
 				TargetAttributes = {
 					150CFAB71E2A83CF000B69E5 = {
 						CreatedOnToolsVersion = 8.2.1;
-						DevelopmentTeam = R85D3K8ATT;
 						LastSwiftMigration = 1010;
 						ProvisioningStyle = Automatic;
 						SystemCapabilities = {
 							com.apple.Sandbox = {
 								enabled = 1;
 							};
-							com.apple.iCloud = {
-								enabled = 1;
-							};
 						};
 					};
 					15A0FB6E1ED0C46500B1DD8C = {
-						DevelopmentTeam = R85D3K8ATT;
 						LastSwiftMigration = 0830;
 						ProvisioningStyle = Automatic;
-						SystemCapabilities = {
-							com.apple.iCloud = {
-								enabled = 1;
-							};
-						};
+
 					};
 					15DC98BF1E8747F100E3B7B3 = {
 						CreatedOnToolsVersion = 8.2.1;
@@ -513,6 +507,10 @@
 				Base,
 			);
 			mainGroup = 150CFAAF1E2A83CF000B69E5;
+			packageReferences = (
+				A10000000000000000000001 /* XCRemoteSwiftPackageReference "sparkle-project/Sparkle" */,
+				A10000000000000000000002 /* XCLocalSwiftPackageReference "Vendor/CCNPreferencesWindowController" */,
+			);
 			productRefGroup = 150CFAB91E2A83CF000B69E5 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -530,10 +528,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				158767991E84A7D0006ED5F0 /* GeneralPreferencesController.xib in Resources */,
-				15260C3F1EE0EE9700A91CE6 /* dsa_pub.pem in Resources */,
+				A1000000000000000000000F /* acknowledgements.html in Resources */,
 				150CFAC31E2A83CF000B69E5 /* Assets.xcassets in Resources */,
 				150CFAC11E2A83CF000B69E5 /* Document.xib in Resources */,
 				150CFAC61E2A83CF000B69E5 /* MainMenu.xib in Resources */,
+				A1000000000000000000000C /* PFAboutWindow.xib in Resources */,
 				3D7A6318BFD6E4550F8804E6 /* HUDInfoBarController.xib in Resources */,
 				3D7A6FA7E4CC93640224D624 /* StatusInfoBarController.xib in Resources */,
 				157FD88E1F8FC3C2007FDE7F /* Noto.help in Resources */,
@@ -549,9 +548,11 @@
 			files = (
 				157FD88F1F8FC3C2007FDE7F /* Noto.help in Resources */,
 				15A0FB931ED0C46500B1DD8C /* GeneralPreferencesController.xib in Resources */,
+				A10000000000000000000010 /* acknowledgements.html in Resources */,
 				15A0FB941ED0C46500B1DD8C /* Assets.xcassets in Resources */,
 				15A0FB951ED0C46500B1DD8C /* Document.xib in Resources */,
 				15A0FB961ED0C46500B1DD8C /* MainMenu.xib in Resources */,
+				A1000000000000000000000D /* PFAboutWindow.xib in Resources */,
 				15A0FB971ED0C46500B1DD8C /* HUDInfoBarController.xib in Resources */,
 				15A0FB981ED0C46500B1DD8C /* StatusInfoBarController.xib in Resources */,
 				15A0FB991ED0C46500B1DD8C /* ThemePreferencesController.xib in Resources */,
@@ -583,20 +584,7 @@
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"Noto/Supporting Files/BumpBuild.sh\" \"${PROJECT_DIR}/${INFOPLIST_FILE}\"\n/bin/sh \"Noto/Supporting Files/BumpBuild.sh\" \"$SRCROOT/Noto/Supporting Files/Info-AppStore.plist\"\n";
 		};
-		1558E6F81ECFF14700468F86 /* ShellScript */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "mkdir -p \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\nhtmlAcks=$(cat \"Pods/Target Support Files/Pods-Noto/Pods-Noto-acknowledgements.markdown\" | markdown)\n\necho \"<!DOCTYPE html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"/><style>body{font-family: sans-serif}</style></head><body>$htmlAcks</body></html>\" > \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/acknowledgements.html\"\n";
-		};
-		15A0FB9C1ED0C46500B1DD8C /* ShellScript */ = {
+/* End PBXShellScriptBuildPhase section */		15A0FB9C1ED0C46500B1DD8C /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -609,100 +597,7 @@
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"Noto/Supporting Files/BumpBuild.sh\" \"${PROJECT_DIR}/${INFOPLIST_FILE}\"\n/bin/sh \"Noto/Supporting Files/BumpBuild.sh\" \"$SRCROOT/Noto/Supporting Files/Info.plist\"";
 		};
-		15A0FB9F1ED0C46500B1DD8C /* ShellScript */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "mkdir -p \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\nhtmlAcks=$(cat \"Pods/Target Support Files/Pods-Noto/Pods-Noto-acknowledgements.markdown\" | markdown)\n\necho \"<!DOCTYPE html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"/><style>body{font-family: sans-serif}</style></head><body>$htmlAcks</body></html>\" > \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/acknowledgements.html\"";
-		};
-		3AD655DB63EFD5F3FC0DCC0F /* [CP] Embed Pods Frameworks */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-				"${SRCROOT}/Pods/Target Support Files/Pods-Noto/Pods-Noto-frameworks.sh",
-				"${BUILT_PRODUCTS_DIR}/CCNPreferencesWindowController/CCNPreferencesWindowController.framework",
-				"${PODS_ROOT}/Sparkle/Sparkle.framework",
-				"${PODS_ROOT}/Sparkle/Sparkle.framework.dSYM",
-				"${BUILT_PRODUCTS_DIR}/TRexAboutWindowController/TRexAboutWindowController.framework",
-			);
-			name = "[CP] Embed Pods Frameworks";
-			outputPaths = (
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/CCNPreferencesWindowController.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/Sparkle.framework",
-				"${DWARF_DSYM_FOLDER_PATH}/Sparkle.framework.dSYM",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/TRexAboutWindowController.framework",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/Pods/Target Support Files/Pods-Noto/Pods-Noto-frameworks.sh\"\n";
-			showEnvVarsInLog = 0;
-		};
-		8752463E9554BA48CC282131 /* [CP] Check Pods Manifest.lock */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
-				"${PODS_ROOT}/Manifest.lock",
-			);
-			name = "[CP] Check Pods Manifest.lock";
-			outputPaths = (
-				"$(DERIVED_FILE_DIR)/Pods-Noto-checkManifestLockResult.txt",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
-			showEnvVarsInLog = 0;
-		};
-		8E944F41D36DBD10F80EBE7F /* [CP] Check Pods Manifest.lock */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
-				"${PODS_ROOT}/Manifest.lock",
-			);
-			name = "[CP] Check Pods Manifest.lock";
-			outputPaths = (
-				"$(DERIVED_FILE_DIR)/Pods-Noto (AppStore)-checkManifestLockResult.txt",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
-			showEnvVarsInLog = 0;
-		};
-		D2B2049E783E5F86BEACF00B /* [CP] Embed Pods Frameworks */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-				"${SRCROOT}/Pods/Target Support Files/Pods-Noto (AppStore)/Pods-Noto (AppStore)-frameworks.sh",
-				"${BUILT_PRODUCTS_DIR}/CCNPreferencesWindowController/CCNPreferencesWindowController.framework",
-				"${BUILT_PRODUCTS_DIR}/TRexAboutWindowController/TRexAboutWindowController.framework",
-			);
-			name = "[CP] Embed Pods Frameworks";
-			outputPaths = (
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/CCNPreferencesWindowController.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/TRexAboutWindowController.framework",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/Pods/Target Support Files/Pods-Noto (AppStore)/Pods-Noto (AppStore)-frameworks.sh\"\n";
-			showEnvVarsInLog = 0;
-		};
-/* End PBXShellScriptBuildPhase section */
+/* End PBXShellScriptBuildPhase section *//* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		150CFAB41E2A83CF000B69E5 /* Sources */ = {
@@ -738,6 +633,7 @@
 				1558E6F41ECFAF1000468F86 /* String+Additions.swift in Sources */,
 				1558E6F21ECFAF1000468F86 /* NSMenuItem+EditorTheme.swift in Sources */,
 				154148BA1F253E42000D6383 /* Temporizer.swift in Sources */,
+				A10000000000000000000009 /* TRexAboutWindowController.swift in Sources */,
 				154148B71F217A3B000D6383 /* WindowDragHandleView.swift in Sources */,
 				3D7A6B5F8935D86C41AFEB4C /* PrintAccessoryViewController.swift in Sources */,
 				156E62D61FEB07C00037D04A /* EditorLayoutManager.m in Sources */,
@@ -778,6 +674,7 @@
 				15A0FB8C1ED0C46500B1DD8C /* String+Additions.swift in Sources */,
 				15A0FB8D1ED0C46500B1DD8C /* NSMenuItem+EditorTheme.swift in Sources */,
 				154148BB1F253E42000D6383 /* Temporizer.swift in Sources */,
+				A1000000000000000000000A /* TRexAboutWindowController.swift in Sources */,
 				154148B81F217A3C000D6383 /* WindowDragHandleView.swift in Sources */,
 				15A0FB8E1ED0C46500B1DD8C /* PrintAccessoryViewController.swift in Sources */,
 				156E62D51FEB07C00037D04A /* EditorLayoutManager.m in Sources */,
@@ -876,14 +773,12 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 10.12;
-				MTL_ENABLE_DEBUG_INFO = YES;
-				ONLY_ACTIVE_ARCH = YES;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+								ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
-				SWIFT_VERSION = 4.0;
+								SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
 		};
@@ -929,25 +824,21 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 10.12;
-				MTL_ENABLE_DEBUG_INFO = NO;
-				SDKROOT = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+								SDKROOT = macosx;
 				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
-				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
-				SWIFT_VERSION = 4.0;
+								SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
 		150CFACB1E2A83CF000B69E5 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = F3AA2E9A717F7089F7E6D7DB /* Pods-Noto.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "Noto/Supporting Files/Noto.entitlements";
-				CODE_SIGN_IDENTITY = "Mac Developer";
-				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = R85D3K8ATT;
+				CODE_SIGN_IDENTITY = "-";
+								DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = "Noto/Supporting Files/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = com.brunophilipe.Noto;
@@ -955,40 +846,36 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG SPARKLE";
 				SWIFT_OBJC_BRIDGING_HEADER = "Noto/Supporting Files/Noto-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
 		};
 		150CFACC1E2A83CF000B69E5 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 75693DC54529A742F665731A /* Pods-Noto.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "Noto/Supporting Files/Noto.entitlements";
-				CODE_SIGN_IDENTITY = "Mac Developer";
-				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = R85D3K8ATT;
+				CODE_SIGN_IDENTITY = "-";
+								DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = "Noto/Supporting Files/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = com.brunophilipe.Noto;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = SPARKLE;
 				SWIFT_OBJC_BRIDGING_HEADER = "Noto/Supporting Files/Noto-Bridging-Header.h";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
 		15A0FBA11ED0C46500B1DD8C /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 7ACC5EC4AA259EEAF6DED31D /* Pods-Noto (AppStore).debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "Noto/Supporting Files/Noto-AppStore.entitlements";
-				CODE_SIGN_IDENTITY = "Mac Developer";
-				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = R85D3K8ATT;
+				CODE_SIGN_IDENTITY = "-";
+								DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = "Noto/Supporting Files/Info-AppStore.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.brunophilipe.Noto-AppStore";
@@ -997,20 +884,18 @@
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "Noto/Supporting Files/Noto-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
 		};
 		15A0FBA21ED0C46500B1DD8C /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 1841FBBB7A82BE4F9688ED92 /* Pods-Noto (AppStore).release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "Noto/Supporting Files/Noto-AppStore.entitlements";
-				CODE_SIGN_IDENTITY = "Mac Developer";
-				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = R85D3K8ATT;
+				CODE_SIGN_IDENTITY = "-";
+								DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = "Noto/Supporting Files/Info-AppStore.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.brunophilipe.Noto-AppStore";
@@ -1018,7 +903,7 @@
 				PROVISIONING_PROFILE = "";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "Noto/Supporting Files/Noto-Bridging-Header.h";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
@@ -1026,16 +911,15 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_IDENTITY = "Mac Developer";
+				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
-				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = "";
+								DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = "Unit Tests/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.brunophilipe.Noto.Unit-Tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Noto.app/Contents/MacOS/Noto";
 			};
 			name = Debug;
@@ -1044,16 +928,15 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_IDENTITY = "Mac Developer";
+				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
-				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = "";
+								DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = "Unit Tests/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.brunophilipe.Noto.Unit-Tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Noto.app/Contents/MacOS/Noto";
 			};
 			name = Release;
@@ -1098,6 +981,37 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A10000000000000000000001 /* XCRemoteSwiftPackageReference "sparkle-project/Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000000002 /* XCLocalSwiftPackageReference "Vendor/CCNPreferencesWindowController" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/CCNPreferencesWindowController;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000000000000000000003 /* CCNPreferencesWindowController */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CCNPreferencesWindowController;
+			package = A10000000000000000000002 /* XCLocalSwiftPackageReference "Vendor/CCNPreferencesWindowController" */;
+		};
+		A10000000000000000000004 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Sparkle;
+			package = A10000000000000000000001 /* XCRemoteSwiftPackageReference "sparkle-project/Sparkle" */;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 150CFAB01E2A83CF000B69E5 /* Project object */;
 }

@@ -31,12 +31,14 @@ Temporary Items
 
 ### Xcode ###
 build
-*.xcodeproj/*
-!*.xcodeproj/project.pbxproj
-!*.xcworkspace/contents.xcworkspacedata
-*.xcworkspace/xcuserdata/
-/*.gcno
 DerivedData/
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+
+### Swift Package Manager ###
+.build/
 
 # End of https://www.gitignore.io/api/macos,xcode
 

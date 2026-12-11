@@ -55,7 +55,9 @@ extension NSTextStorage: ModifiableIndentation
 {
 	func increaseIndentForSelectedRanges(_ ranges: [NSRange], usingUndoManager undoManager: UndoManager? = nil, mode: IndentMode = .tab) -> [NSRange]
 	{
-		let string = self.string as NSString
+		// `string as NSString` is a live view of the storage on modern Swift runtimes,
+		// so we take an explicit snapshot before mutating below.
+		let string = (self.string as NSString).copy() as! NSString
 		var updatedRanges = [NSRange]()
 		var insertedCharacters = 0
 
@@ -115,7 +117,9 @@ extension NSTextStorage: ModifiableIndentation
 
 	func decreaseIndentForSelectedRanges(_ ranges: [NSRange], usingUndoManager undoManager: UndoManager? = nil, tabWidth: Int = 4) -> [NSRange]
 	{
-		let string = self.string as NSString
+		// `string as NSString` is a live view of the storage on modern Swift runtimes,
+		// so we take an explicit snapshot before mutating below.
+		let string = (self.string as NSString).copy() as! NSString
 		var updatedRanges = [NSRange]()
 		var removedCharacters = 0
 

@@ -30,12 +30,18 @@ Features planned to be implemented:
 
 ## Compiling the Project
 
-To compile Noto you should use Xcode 9.
+To compile Noto you should use a recent Xcode (26 or newer). The project uses Swift Package Manager for its dependencies (Sparkle 2), which Xcode resolves automatically — no `pod install` needed.
 
 1. Clone the project:<br>`git clone https://github.com/brunophilipe/Noto.git`
 2. Switch to the directory:<br>`cd Noto/`
-3. Launch the Workspace file in Xcode:<br>`open Noto.xcworkspace/ -a Xcode`
-4. Compile and Launch using <span title="Command + R">⌘R</span>
+3. Launch the project file in Xcode:<br>`open Noto.xcodeproj/ -a Xcode`
+4. Select the **Noto** scheme and compile using <span title="Command + R">⌘R</span>
+
+### Notes for forks and local builds
+
+* The project builds with ad-hoc code signing, so it compiles without a developer team. The original author's iCloud entitlements were removed for this reason — set up your own signing/capabilities in Xcode if you want to distribute a build.
+* The **Noto (AppStore)** scheme builds the App Store variant (sandboxed, no Sparkle updater).
+* The update feed in `Info.plist` (`SUFeedURL`) still points to the original author's appcast and lacks an EdDSA public key (`SUPublicEDKey`), which Sparkle 2 requires. Configure both before distributing signed updates.
 
 ## Under Development
 
