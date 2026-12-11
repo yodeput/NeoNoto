@@ -44,3 +44,6 @@ xcuserdata/
 
 ### AppCode ###
 .idea/
+
+# Icon design options (working files, not app assets)
+.icon-options/
