@@ -34,7 +34,11 @@
 			<string>NeoNoto.Document</string>
 			<key>NSIsRelatedItemType</key>
 			<true/>
-		</dict>
+			<key>SUPublicEDKey</key>
+	<string>2BpZErSo1c6UVgpQqJuAj5SdYFf14ykuVdvTXTV/JVE=</string>
+	<key>SUFeedURL</key>
+	<string>https://yodeput.github.io/NeoNoto/appcast.xml</string>
+</dict>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
@@ -53,9 +57,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.1</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>835</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSApplicationCategoryType</key>

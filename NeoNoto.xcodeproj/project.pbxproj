@@ -126,7 +126,6 @@
 		150CFAC01E2A83CF000B69E5 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/Document.xib; sourceTree = "<group>"; };
 		150CFAC21E2A83CF000B69E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		150CFAC51E2A83CF000B69E5 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
-		15260C391EE0EE5300A91CE6 /* BumpBuild.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = BumpBuild.sh; sourceTree = "<group>"; };
 		15260C3B1EE0EE5300A91CE6 /* Info-AppStore.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-AppStore.plist"; sourceTree = "<group>"; };
 		15260C3C1EE0EE5300A91CE6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		15260C3D1EE0EE5300A91CE6 /* NeoNoto-AppStore.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "NeoNoto-AppStore.entitlements"; sourceTree = "<group>"; };
@@ -251,7 +250,6 @@
 			isa = PBXGroup;
 			children = (
 				157FD88D1F8FC00E007FDE7F /* NeoNoto.help */,
-				15260C391EE0EE5300A91CE6 /* BumpBuild.sh */,
 				A1000000000000000000000E /* acknowledgements.html */,
 				15260C3B1EE0EE5300A91CE6 /* Info-AppStore.plist */,
 				15260C3C1EE0EE5300A91CE6 /* Info.plist */,
@@ -411,7 +409,6 @@
 				150CFAB41E2A83CF000B69E5 /* Sources */,
 				150CFAB51E2A83CF000B69E5 /* Frameworks */,
 				150CFAB61E2A83CF000B69E5 /* Resources */,
-				15257EAF1E9F0D9A002C194B /* ShellScript */,
 			);
 			buildRules = (
 			);
@@ -433,7 +430,6 @@
 				15A0FB701ED0C46500B1DD8C /* Sources */,
 				15A0FB901ED0C46500B1DD8C /* Frameworks */,
 				15A0FB921ED0C46500B1DD8C /* Resources */,
-				15A0FB9C1ED0C46500B1DD8C /* ShellScript */,
 			);
 			buildRules = (
 			);
@@ -571,33 +567,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		15257EAF1E9F0D9A002C194B /* ShellScript */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "/bin/sh \"NeoNoto/Supporting Files/BumpBuild.sh\" \"${PROJECT_DIR}/${INFOPLIST_FILE}\"\n/bin/sh \"NeoNoto/Supporting Files/BumpBuild.sh\" \"$SRCROOT/NeoNoto/Supporting Files/Info-AppStore.plist\"\n";
-		};
-/* End PBXShellScriptBuildPhase section */		15A0FB9C1ED0C46500B1DD8C /* ShellScript */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "/bin/sh \"NeoNoto/Supporting Files/BumpBuild.sh\" \"${PROJECT_DIR}/${INFOPLIST_FILE}\"\n/bin/sh \"NeoNoto/Supporting Files/BumpBuild.sh\" \"$SRCROOT/NeoNoto/Supporting Files/Info.plist\"";
-		};
-/* End PBXShellScriptBuildPhase section *//* End PBXShellScriptBuildPhase section */
+/* End PBXShellScriptBuildPhase section *//* End PBXShellScriptBuildPhase section *//* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		150CFAB41E2A83CF000B69E5 /* Sources */ = {
@@ -843,6 +813,8 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = com.neonoto.NeoNoto;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 1.0.0;
+				CURRENT_PROJECT_VERSION = 1;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG SPARKLE";
 				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Supporting Files/NeoNoto-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -862,6 +834,8 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = com.neonoto.NeoNoto;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 1.0.0;
+				CURRENT_PROJECT_VERSION = 1;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = SPARKLE;
 				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Supporting Files/NeoNoto-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -880,6 +854,8 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.neonoto.NeoNoto-AppStore";
 				PRODUCT_NAME = NeoNoto;
+				MARKETING_VERSION = 1.0.0;
+				CURRENT_PROJECT_VERSION = 1;
 				PROVISIONING_PROFILE = "";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Supporting Files/NeoNoto-Bridging-Header.h";
@@ -900,6 +876,8 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.neonoto.NeoNoto-AppStore";
 				PRODUCT_NAME = NeoNoto;
+				MARKETING_VERSION = 1.0.0;
+				CURRENT_PROJECT_VERSION = 1;
 				PROVISIONING_PROFILE = "";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Supporting Files/NeoNoto-Bridging-Header.h";

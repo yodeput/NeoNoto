@@ -1,0 +1,180 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Release (macOS)
+    runs-on: macos-latest
+    env:
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.$GITHUB_RUN_NUMBER-dev"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Build NeoNoto (universal binary)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          BUILD: ${{ steps.ver.outputs.build }}
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project NeoNoto.xcodeproj \
+            -scheme NeoNoto \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath build \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD"
+
+      - name: Verify build
+        run: |
+          APP="build/Build/Products/Release/NeoNoto.app"
+          lipo -info "$APP/Contents/MacOS/NeoNoto"
+          echo "version: $(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
+          echo "build:   $(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")"
+          echo "bundle:  $(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")"
+
+      - name: Package DMG
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          APP="build/Build/Products/Release/NeoNoto.app"
+          STAGING="$(mktemp -d)/dmg"
+          mkdir -p "$STAGING"
+          cp -R "$APP" "$STAGING/NeoNoto.app"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create \
+            -volname "NeoNoto" \
+            -srcfolder "$STAGING" \
+            -ov -format UDZO \
+            "NeoNoto-${VERSION}-universal.dmg"
+
+      - name: Sign update with Sparkle EdDSA key
+        if: env.SPARKLE_PRIVATE_KEY != ''
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          curl -sL -o sparkle.tar.xz https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz
+          tar -xf sparkle.tar.xz
+          printf '%s' "$SPARKLE_PRIVATE_KEY" > priv.key
+          SIGNATURE="$(bin/sign_update "NeoNoto-${VERSION}-universal.dmg" -f priv.key \
+            | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
+          LENGTH="$(stat -f%z "NeoNoto-${VERSION}-universal.dmg")"
+          echo "signature: ${SIGNATURE:0:24}… (length $LENGTH)"
+          echo "ED_SIGNATURE=$SIGNATURE" >> "$GITHUB_ENV"
+          echo "ED_LENGTH=$LENGTH" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          gh release create "$TAG" \
+            --title "NeoNoto ${VERSION}" \
+            --generate-notes \
+            "NeoNoto-${VERSION}-universal.dmg"
+
+      - name: Generate appcast and release notes page
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          BUILD: ${{ steps.ver.outputs.build }}
+        run: |
+          DMG_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/NeoNoto-${VERSION}-universal.dmg"
+          NOTES_URL="https://yodeput.github.io/NeoNoto/releases/${TAG}.html"
+          DATE="$(date -u '+%a, %d %b %Y %H:%M:%S +0000')"
+          NOTES_BODY="$(gh release view "$TAG" --json body -q .body)"
+
+          mkdir -p site/releases
+          {
+            cat <<'HEAD'
+          <!DOCTYPE html><html><head><meta charset="utf-8"><title>NeoNoto</title>
+          <style>body{font-family:-apple-system,sans-serif;max-width:640px;margin:24px auto;padding:0 16px}pre{white-space:pre-wrap;background:#f5f5f5;padding:12px;border-radius:8px;font-size:14px}</style>
+          </head><body>
+          HEAD
+            printf '<h1>NeoNoto %s</h1>\n<pre>' "$VERSION"
+            printf '%s' "$NOTES_BODY" | sed 's/</\&lt;/g'
+            printf '</pre></body></html>\n'
+          } > "site/releases/${TAG}.html"
+
+          cat > site/appcast.xml <<XML
+          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+            <channel>
+              <title>NeoNoto</title>
+              <link>https://github.com/${GITHUB_REPOSITORY}/releases/latest</link>
+              <description>Most recent changes to NeoNoto</description>
+              <language>en</language>
+              <item>
+                <title>Version ${VERSION}</title>
+                <sparkle:releaseNotesLink>${NOTES_URL}</sparkle:releaseNotesLink>
+                <pubDate>${DATE}</pubDate>
+                <sparkle:version>${BUILD}</sparkle:version>
+                <sparkle:shortVersionString>${VERSION}</sparkle:shortVersionString>
+                <enclosure url="${DMG_URL}" sparkle:edSignature="${ED_SIGNATURE}" length="${ED_LENGTH}" type="application/octet-stream" />
+              </item>
+            </channel>
+          </rss>
+          XML
+          cat site/appcast.xml
+
+      - name: Publish appcast to GitHub Pages
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          PAGES="$RUNNER_TEMP/pages"
+          rm -rf "$PAGES"
+          if git ls-remote --exit-code "$REPO_URL" gh-pages >/dev/null 2>&1; then
+            git clone --depth 1 --branch gh-pages "$REPO_URL" "$PAGES"
+          else
+            mkdir -p "$PAGES"
+            git -C "$PAGES" init -b gh-pages .
+          fi
+          rm -rf "$PAGES/releases"
+          cp -R site/releases "$PAGES/releases"
+          cp site/appcast.xml "$PAGES/appcast.xml"
+          git -C "$PAGES" config user.name "github-actions[bot]"
+          git -C "$PAGES" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$PAGES" add appcast.xml releases
+          git -C "$PAGES" commit -m "appcast for ${TAG}" || echo "no changes to publish"
+          git -C "$PAGES" push "$REPO_URL" gh-pages
+
+      - name: Upload artifacts (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeoNoto-${{ steps.ver.outputs.version }}
+          path: NeoNoto-${{ steps.ver.outputs.version }}-universal.dmg

@@ -35,8 +35,29 @@ To compile NeoNoto you should use a recent Xcode (26 or newer). The project uses
 
 * The project builds with ad-hoc code signing, so it compiles without a developer team. The original author's iCloud entitlements were removed for this reason — set up your own signing/capabilities in Xcode if you want to distribute a build.
 * The **NeoNoto (AppStore)** scheme builds the App Store variant (sandboxed, no Sparkle updater).
-* The `SUFeedURL` key was removed as part of the rebrand: before distributing signed updates you need your own appcast plus an EdDSA public key (`SUPublicEDKey`), which Sparkle 2 requires.
+* Update feed: the app ships with `SUPublicEDKey` and `SUFeedURL` pointing at the GitHub Pages appcast — see [Releases](#releases) below.
 * Custom themes are stored in `~/Library/Application Support/NeoNoto/Themes/` (previously `Noto/Themes/` — copy that folder over if you have themes from the old app).
+
+
+## Releases
+
+Releases are built by GitHub Actions whenever a `v*` tag is pushed:
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The workflow builds a **universal** (Apple silicon + Intel) DMG, signs it with the Sparkle EdDSA key, and publishes:
+
+* a GitHub Release with the `NeoNoto-<version>-universal.dmg` download, and
+* the appcast + release notes to GitHub Pages (`https://yodeput.github.io/NeoNoto/appcast.xml`), which the built-in Sparkle 2 updater checks automatically.
+
+> No Apple Developer Program membership is required: builds are ad-hoc signed. A DMG downloaded through a browser is quarantined by Gatekeeper, so on first launch right-click the app and choose **Open** (or use *System Settings → Privacy & Security → Open Anyway*). The Sparkle EdDSA signature still guarantees the integrity of app updates.
+
+The `SPARKLE_PRIVATE_KEY` repository secret holds the EdDSA private key (a backup copy is at `~/.NeoNoto-sparkle-private-key.txt`). If it is ever lost, generate a new key pair with Sparkle's `generate_keys`, update `SUPublicEDKey` in `Info.plist`, and ship it with the next release.
+
+Manual runs (via *workflow_dispatch*) only build and upload the DMG as a workflow artifact.
 
 ## Under Development
 

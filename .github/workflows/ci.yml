@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build & Test (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Build & run unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project NeoNoto.xcodeproj \
+            -scheme NeoNoto \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            | tail -40
+
+      - name: Build App Store variant
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project NeoNoto.xcodeproj \
+            -scheme "NeoNoto (AppStore)" \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            | tail -5
