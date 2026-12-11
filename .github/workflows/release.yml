@@ -248,3 +248,25 @@ jobs:
           git -C "$PAGES" add appcast.xml releases
           git -C "$PAGES" commit -m "appcast for ${TAG}" || echo "no changes to publish"
           git -C "$PAGES" push "$REPO_URL" gh-pages
+
+      - name: Publish Homebrew cask to tap
+        if: startsWith(github.ref, 'refs/tags/') && env.HOMEBREW_TAP_TOKEN != ''
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAP_REPO="yodeput/homebrew-tap"
+          ./scripts/generate-cask.sh "$VERSION" universal > neonoto.rb
+
+          TAP="$RUNNER_TEMP/tap"
+          rm -rf "$TAP"
+          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${TAP_REPO}.git" "$TAP"
+          mkdir -p "$TAP/Casks"
+          cp neonoto.rb "$TAP/Casks/neonoto.rb"
+          git -C "$TAP" config user.name "github-actions[bot]"
+          git -C "$TAP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$TAP" add Casks/neonoto.rb
+          git -C "$TAP" commit -m "neonoto ${VERSION}" || echo "cask unchanged"
+          git -C "$TAP" push
