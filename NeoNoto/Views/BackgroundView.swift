@@ -33,6 +33,6 @@ class BackgroundView: NSView
     override func draw(_ dirtyRect: NSRect)
 	{
         backgroundColor.setFill()
-		dirtyRect.fill()
+		dirtyRect.intersection(bounds).fill()
     }
 }

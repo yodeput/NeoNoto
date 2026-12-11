@@ -17,93 +17,67 @@
         </customObject>
         <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
         <customObject id="-3" userLabel="Application" customClass="NSObject"/>
-        <customView wantsLayer="YES" translatesAutoresizingMaskIntoConstraints="NO" id="GGC-Wl-a2y">
-            <rect key="frame" x="0.0" y="0.0" width="235" height="32"/>
+        <customView translatesAutoresizingMaskIntoConstraints="NO" id="GGC-Wl-a2y">
+            <rect key="frame" x="0.0" y="0.0" width="260" height="28"/>
             <subviews>
-                <textField toolTip="Characters Count" horizontalHuggingPriority="251" verticalHuggingPriority="750" tag="1" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="hCt-ue-JOq">
-                    <rect key="frame" x="8" y="8" width="27" height="17"/>
-                    <ciFilter key="compositingFilter" name="CISourceOverCompositing">
-                        <configuration>
-                            <null key="inputBackgroundImage"/>
-                            <null key="inputImage"/>
-                        </configuration>
-                    </ciFilter>
-                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="c: 0" id="kn5-fb-9vA">
-                        <font key="font" metaFont="system"/>
+                <textField toolTip="Characters Count" horizontalHuggingPriority="750" verticalHuggingPriority="750" horizontalCompressionResistancePriority="760" tag="1" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="hCt-ue-JOq">
+                    <rect key="frame" x="11" y="7" width="27" height="14"/>
+                    <textFieldCell key="cell" lineBreakMode="truncatingTail" sendsActionOnEndEditing="YES" title="c: 0" usesSingleLineMode="YES" id="kn5-fb-9vA">
+                        <font key="font" metaFont="smallSystem"/>
                         <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                         <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                     </textFieldCell>
                     <accessibility description="Characters Count" help="The total number of characters in the document"/>
                 </textField>
-                <textField toolTip="Words Count" horizontalHuggingPriority="251" verticalHuggingPriority="750" tag="2" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="eNK-tM-DTi">
-                    <rect key="frame" x="43" y="8" width="30" height="17"/>
-                    <ciFilter key="compositingFilter" name="CISourceOverCompositing">
-                        <configuration>
-                            <null key="inputBackgroundImage"/>
-                            <null key="inputImage"/>
-                        </configuration>
-                    </ciFilter>
-                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="w: 0" id="r8o-hF-z6y">
-                        <font key="font" metaFont="system"/>
+                <textField toolTip="Words Count" horizontalHuggingPriority="750" verticalHuggingPriority="750" horizontalCompressionResistancePriority="760" tag="2" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="eNK-tM-DTi">
+                    <rect key="frame" x="48" y="7" width="30" height="14"/>
+                    <textFieldCell key="cell" lineBreakMode="truncatingTail" sendsActionOnEndEditing="YES" title="w: 0" usesSingleLineMode="YES" id="r8o-hF-z6y">
+                        <font key="font" metaFont="smallSystem"/>
                         <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                         <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                     </textFieldCell>
                     <accessibility description="Words Count" help="The total number of words in the document"/>
                 </textField>
-                <textField toolTip="Lines Count" wantsLayer="YES" horizontalHuggingPriority="251" verticalHuggingPriority="750" tag="3" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Jvo-A7-ZBL">
-                    <rect key="frame" x="81" y="8" width="23" height="17"/>
-                    <ciFilter key="compositingFilter" name="CISourceOverCompositing">
-                        <configuration>
-                            <null key="inputBackgroundImage"/>
-                            <null key="inputImage"/>
-                        </configuration>
-                    </ciFilter>
-                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="l: 0" id="bl7-lB-s5p">
-                        <font key="font" metaFont="system"/>
+                <textField toolTip="Lines Count" horizontalHuggingPriority="750" verticalHuggingPriority="750" horizontalCompressionResistancePriority="760" tag="3" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Jvo-A7-ZBL">
+                    <rect key="frame" x="88" y="7" width="23" height="14"/>
+                    <textFieldCell key="cell" lineBreakMode="truncatingTail" sendsActionOnEndEditing="YES" title="l: 0" usesSingleLineMode="YES" id="bl7-lB-s5p">
+                        <font key="font" metaFont="smallSystem"/>
                         <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                         <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                     </textFieldCell>
                     <accessibility description="Lines Count" help="The total number of lines in the document"/>
                 </textField>
-                <textField toolTip="Document Encoding" wantsLayer="YES" horizontalHuggingPriority="251" verticalHuggingPriority="750" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="ofg-Sf-FxU">
-                    <rect key="frame" x="120" y="8" width="107" height="17"/>
+                <box boxType="separator" translatesAutoresizingMaskIntoConstraints="NO" id="n8K-2P-v4Q">
+                    <rect key="frame" x="120" y="8" width="1" height="12"/>
                     <constraints>
-                        <constraint firstAttribute="height" constant="17" id="U3b-d5-oSA"/>
+                        <constraint firstAttribute="width" constant="1" id="div-W1-001"/>
+                        <constraint firstAttribute="height" constant="12" id="div-H1-002"/>
                     </constraints>
-                    <ciFilter key="compositingFilter" name="CISourceOverCompositing">
-                        <configuration>
-                            <null key="inputBackgroundImage"/>
-                            <null key="inputImage"/>
-                        </configuration>
-                    </ciFilter>
-                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="Unicode (UTF-8)" id="ZWt-L6-yBb">
-                        <font key="font" metaFont="system"/>
-                        <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
+                </box>
+                <textField toolTip="Document Encoding" horizontalHuggingPriority="750" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="ofg-Sf-FxU">
+                    <rect key="frame" x="130" y="7" width="117" height="14"/>
+                    <textFieldCell key="cell" lineBreakMode="truncatingTail" sendsActionOnEndEditing="YES" title="Unicode (UTF-8)" usesSingleLineMode="YES" id="ZWt-L6-yBb">
+                        <font key="font" metaFont="smallSystem"/>
+                        <color key="textColor" name="secondaryLabelColor" catalog="System" colorSpace="catalog"/>
                         <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                     </textFieldCell>
                     <accessibility description="Current Document Encoding" help="The current encoding used to read and write the document to disk."/>
                 </textField>
             </subviews>
             <constraints>
-                <constraint firstItem="ofg-Sf-FxU" firstAttribute="baseline" secondItem="Jvo-A7-ZBL" secondAttribute="baseline" id="HvH-eb-zv5"/>
-                <constraint firstItem="eNK-tM-DTi" firstAttribute="baseline" secondItem="hCt-ue-JOq" secondAttribute="baseline" id="Oy9-Sf-Y2i"/>
-                <constraint firstItem="Jvo-A7-ZBL" firstAttribute="leading" secondItem="eNK-tM-DTi" secondAttribute="trailing" constant="12" id="Tlc-BS-GaY"/>
-                <constraint firstItem="Jvo-A7-ZBL" firstAttribute="baseline" secondItem="eNK-tM-DTi" secondAttribute="baseline" id="U2B-dE-ZzY"/>
-                <constraint firstItem="eNK-tM-DTi" firstAttribute="leading" secondItem="hCt-ue-JOq" secondAttribute="trailing" constant="12" id="aav-if-cN0"/>
-                <constraint firstItem="ofg-Sf-FxU" firstAttribute="top" secondItem="GGC-Wl-a2y" secondAttribute="top" constant="7" id="bkL-9V-spn"/>
-                <constraint firstAttribute="trailing" secondItem="ofg-Sf-FxU" secondAttribute="trailing" constant="10" id="fyA-gS-a9k"/>
-                <constraint firstAttribute="bottom" secondItem="ofg-Sf-FxU" secondAttribute="bottom" constant="8" id="jsh-C3-P3a"/>
-                <constraint firstItem="ofg-Sf-FxU" firstAttribute="leading" secondItem="Jvo-A7-ZBL" secondAttribute="trailing" constant="20" id="kjc-ER-oYE"/>
-                <constraint firstItem="hCt-ue-JOq" firstAttribute="leading" secondItem="GGC-Wl-a2y" secondAttribute="leading" constant="10" id="sFu-yZ-GeO"/>
+                <constraint firstItem="hCt-ue-JOq" firstAttribute="leading" secondItem="GGC-Wl-a2y" secondAttribute="leading" constant="13" id="sFu-yZ-GeO"/>
+                <constraint firstItem="hCt-ue-JOq" firstAttribute="top" secondItem="GGC-Wl-a2y" secondAttribute="top" constant="7" id="bkL-9V-spn"/>
+                <constraint firstAttribute="bottom" secondItem="hCt-ue-JOq" secondAttribute="bottom" constant="7" id="jsh-C3-P3a"/>
+                <constraint firstItem="eNK-tM-DTi" firstAttribute="leading" secondItem="hCt-ue-JOq" secondAttribute="trailing" constant="10" id="aav-if-cN0"/>
+                <constraint firstItem="eNK-tM-DTi" firstAttribute="firstBaseline" secondItem="hCt-ue-JOq" secondAttribute="firstBaseline" id="Oy9-Sf-Y2i"/>
+                <constraint firstItem="Jvo-A7-ZBL" firstAttribute="leading" secondItem="eNK-tM-DTi" secondAttribute="trailing" constant="10" id="Tlc-BS-GaY"/>
+                <constraint firstItem="Jvo-A7-ZBL" firstAttribute="firstBaseline" secondItem="eNK-tM-DTi" secondAttribute="firstBaseline" id="U2B-dE-ZzY"/>
+                <constraint firstItem="n8K-2P-v4Q" firstAttribute="leading" secondItem="Jvo-A7-ZBL" secondAttribute="trailing" constant="9" id="div-L1-003"/>
+                <constraint firstItem="n8K-2P-v4Q" firstAttribute="centerY" secondItem="GGC-Wl-a2y" secondAttribute="centerY" id="div-Y1-004"/>
+                <constraint firstItem="ofg-Sf-FxU" firstAttribute="leading" secondItem="n8K-2P-v4Q" secondAttribute="trailing" constant="9" id="kjc-ER-oYE"/>
+                <constraint firstItem="ofg-Sf-FxU" firstAttribute="firstBaseline" secondItem="Jvo-A7-ZBL" secondAttribute="firstBaseline" id="HvH-eb-zv5"/>
+                <constraint firstAttribute="trailing" secondItem="ofg-Sf-FxU" secondAttribute="trailing" constant="13" id="fyA-gS-a9k"/>
             </constraints>
-            <backgroundFilters>
-                <ciFilter name="CIGaussianBlur">
-                    <configuration>
-                        <null key="inputImage"/>
-                        <real key="inputRadius" value="10"/>
-                    </configuration>
-                </ciFilter>
-            </backgroundFilters>
             <point key="canvasLocation" x="15.5" y="123.5"/>
         </customView>
     </objects>

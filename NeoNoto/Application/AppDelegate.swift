@@ -29,9 +29,11 @@ import Sparkle
 let kNeoNotoErrorDomain = "com.neonoto.NeoNoto"
 
 @NSApplicationMain
+@MainActor
 class AppDelegate: NSObject, NSApplicationDelegate
 {
 	fileprivate let preferencesController = CCNPreferencesWindowController()
+	private(set) var welcomeWindowController: WelcomeWindowController?
 	fileprivate let aboutWindowController = TRexAboutWindowController(windowNibName: "PFAboutWindow")
 	#if SPARKLE
 	private let updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
@@ -85,6 +87,7 @@ class AppDelegate: NSObject, NSApplicationDelegate
 		updateInfoBarModeMenuItems()
 
 		Preferences.instance.addObserver(self, forKeyPath: "infoBarMode", options: .new, context: nil)
+		if DocumentSession.shared.activeDocument == nil { showWelcomeWindow() }
 	}
 
 	func applicationWillTerminate(_ aNotification: Notification)
@@ -106,18 +109,23 @@ class AppDelegate: NSObject, NSApplicationDelegate
 
 	func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool
 	{
-		if FileManager.default.ubiquityIdentityToken != nil
-		{
-			// Show open panel instead of building a new file right away.
-			let panel = NSOpenPanel()
-			panel.makeKeyAndOrderFront(self)
+		showWelcomeWindow()
+		return false
+	}
 
+	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
+	{
+		if !flag {
+			showWelcomeWindow()
 			return false
 		}
-		else
-		{
-			return true
-		}
+		return true
+	}
+
+	private func showWelcomeWindow()
+	{
+		if welcomeWindowController == nil { welcomeWindowController = DocumentSession.shared.windowController }
+		DocumentSession.shared.showWindow()
 	}
 
 	// Private Methods

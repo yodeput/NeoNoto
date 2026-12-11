@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A20000000000000000000008 /* DocumentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007; };
+		A20000000000000000000009 /* DocumentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007; };
+		A20000000000000000000005 /* WelcomeWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004; };
+		A20000000000000000000006 /* WelcomeWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004; };
+		A20000000000000000000002 /* RecentFilesSidebarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001; };
+		A20000000000000000000003 /* RecentFilesSidebarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001; };
 		15040AE41FEB2B0900769778 /* String+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1558E6F01ECFAF1000468F86 /* String+Additions.swift */; };
 		150ADD591F356ABE00B147E4 /* MetricsTextStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150ADD581F356ABE00B147E4 /* MetricsTextStorage.swift */; };
 		150ADD5A1F356ABE00B147E4 /* MetricsTextStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150ADD581F356ABE00B147E4 /* MetricsTextStorage.swift */; };
@@ -121,6 +127,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A20000000000000000000007 /* DocumentSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Document/DocumentSession.swift; sourceTree = "<group>"; };
+		A20000000000000000000004 /* WelcomeWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Document/WelcomeWindowController.swift; sourceTree = "<group>"; };
+		A20000000000000000000001 /* RecentFilesSidebarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Document/RecentFilesSidebarController.swift; sourceTree = "<group>"; };
 		150ADD581F356ABE00B147E4 /* MetricsTextStorage.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MetricsTextStorage.swift; sourceTree = "<group>"; };
 		150CFAB81E2A83CF000B69E5 /* NeoNoto.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeoNoto.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		150CFAC01E2A83CF000B69E5 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/Document.xib; sourceTree = "<group>"; };
@@ -290,6 +299,9 @@
 			children = (
 				15933C791E5B922900AFF625 /* Document.swift */,
 				15933C801E5BBC8000AFF625 /* DocumentWindow.swift */,
+				A20000000000000000000001 /* RecentFilesSidebarController.swift */,
+				A20000000000000000000004 /* WelcomeWindowController.swift */,
+				A20000000000000000000007 /* DocumentSession.swift */,
 				150CFABF1E2A83CF000B69E5 /* Document.xib */,
 			);
 			name = Document;
@@ -590,6 +602,9 @@
 				15276E5F1E5BBEEF0032EDE4 /* Preferences.swift in Sources */,
 				15CA3FC11E5CEAD2008ACD8D /* LineNumbersRulerView.swift in Sources */,
 				15933C811E5BBC8000AFF625 /* DocumentWindow.swift in Sources */,
+				A20000000000000000000002 /* RecentFilesSidebarController.swift in Sources */,
+				A20000000000000000000005 /* WelcomeWindowController.swift in Sources */,
+				A20000000000000000000008 /* DocumentSession.swift in Sources */,
 				3D7A6E8F9C2D3062F8D75744 /* FileWatcher.swift in Sources */,
 				1558E6F11ECFAF1000468F86 /* Bool+Additions.swift in Sources */,
 				3D7A630C8CF5CE685EAB847A /* EncodingTool.swift in Sources */,
@@ -631,6 +646,9 @@
 				15A0FB7E1ED0C46500B1DD8C /* Preferences.swift in Sources */,
 				15A0FB7F1ED0C46500B1DD8C /* LineNumbersRulerView.swift in Sources */,
 				15A0FB801ED0C46500B1DD8C /* DocumentWindow.swift in Sources */,
+				A20000000000000000000003 /* RecentFilesSidebarController.swift in Sources */,
+				A20000000000000000000006 /* WelcomeWindowController.swift in Sources */,
+				A20000000000000000000009 /* DocumentSession.swift in Sources */,
 				15A0FB821ED0C46500B1DD8C /* FileWatcher.swift in Sources */,
 				15A0FB831ED0C46500B1DD8C /* Bool+Additions.swift in Sources */,
 				15A0FB841ED0C46500B1DD8C /* EncodingTool.swift in Sources */,

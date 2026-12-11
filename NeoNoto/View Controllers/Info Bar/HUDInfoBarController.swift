@@ -28,6 +28,8 @@ class HUDInfoBarController: NSViewController, InfoBar
 	@IBOutlet private var labelLines: NSTextField!
 	@IBOutlet private var labelEncoding: NSTextField!
 
+	private(set) var contentContainerView: NSView?
+
 	var animatedViews: [NSView]
 	{
 		return [labelCharacters, labelWords, labelLines]
@@ -37,25 +39,16 @@ class HUDInfoBarController: NSViewController, InfoBar
 	{
 		super.viewDidLoad()
 
-		self.view.layer?.cornerRadius = 10
+		let contentContainer = self.view
+		contentContainer.translatesAutoresizingMaskIntoConstraints = false
+		contentContainerView = contentContainer
+
+		configureLabels()
+		installMaterialContainer(around: contentContainer)
 
 		labelCharacters.menu = makeCopyContextMenuForView(labelCharacters)
 		labelWords.menu = makeCopyContextMenuForView(labelWords)
 		labelLines.menu = makeCopyContextMenuForView(labelLines)
-	}
-
-	func setDarkMode(_ isDark: Bool)
-	{
-		let textColor = isDark ? NSColor.white : NSColor.black
-
-		labelCharacters.textColor = textColor
-		labelWords.textColor = textColor
-		labelLines.textColor = textColor
-		labelEncoding.textColor = textColor
-
-		let backgroundColor = isDark ? NSColor.darkGray : NSColor.white
-
-		self.view.layer?.backgroundColor = backgroundColor.withAlphaComponent(0.45).cgColor
 	}
 
 	func setLinesCount(_ string: String)
@@ -76,10 +69,147 @@ class HUDInfoBarController: NSViewController, InfoBar
 	func setEncoding(_ string: String)
 	{
 		labelEncoding.stringValue = string
+		labelEncoding.toolTip = string
 	}
 
 	static func make() -> HUDInfoBarController
 	{
 		return HUDInfoBarController(nibName: "HUDInfoBarController", bundle: Bundle.main)
+	}
+
+	// MARK: - Private
+
+	private func configureLabels()
+	{
+		let countFont = NSFont.monospacedDigitSystemFont(ofSize: 11.0, weight: .medium)
+		let encodingFont = NSFont.monospacedDigitSystemFont(ofSize: 11.0, weight: .regular)
+
+		for label in [labelCharacters, labelWords, labelLines]
+		{
+			guard let label = label else { continue }
+			label.font = countFont
+			label.textColor = .labelColor
+			label.lineBreakMode = .byTruncatingTail
+			label.usesSingleLineMode = true
+			label.cell?.isScrollable = false
+			label.allowsDefaultTighteningForTruncation = true
+			label.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+			label.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(760), for: .horizontal)
+		}
+
+		labelEncoding.font = encodingFont
+		labelEncoding.textColor = .secondaryLabelColor
+		labelEncoding.lineBreakMode = .byTruncatingTail
+		labelEncoding.usesSingleLineMode = true
+		labelEncoding.cell?.isScrollable = false
+		labelEncoding.allowsDefaultTighteningForTruncation = true
+		labelEncoding.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+		// Let the capsule grow to fit encoding before compressing it on narrow editors.
+		labelEncoding.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(748), for: .horizontal)
+	}
+
+	private func installLayoutContainer(around materialView: NSView)
+	{
+		// Keep editor-relative positioning on an ordinary view, outside glass compositing.
+		let container = NSView()
+		container.translatesAutoresizingMaskIntoConstraints = false
+		container.addSubview(materialView)
+		NSLayoutConstraint.activate([
+			materialView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+			materialView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+			materialView.topAnchor.constraint(equalTo: container.topAnchor),
+			materialView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+		])
+		self.view = container
+	}
+
+	private func installMaterialContainer(around contentContainer: NSView)
+	{
+		if #available(macOS 26.0, *)
+		{
+			let glassView = HUDGlassEffectView(frame: contentContainer.bounds)
+			glassView.translatesAutoresizingMaskIntoConstraints = false
+			glassView.style = .regular
+			glassView.contentView = contentContainer
+			NSLayoutConstraint.activate([
+				contentContainer.leadingAnchor.constraint(equalTo: glassView.leadingAnchor),
+				contentContainer.trailingAnchor.constraint(equalTo: glassView.trailingAnchor),
+				contentContainer.topAnchor.constraint(equalTo: glassView.topAnchor),
+				contentContainer.bottomAnchor.constraint(equalTo: glassView.bottomAnchor)
+			])
+			installLayoutContainer(around: glassView)
+		}
+		else
+		{
+			let effectView = HUDVisualEffectFallbackView(frame: contentContainer.bounds)
+			effectView.translatesAutoresizingMaskIntoConstraints = false
+			effectView.addSubview(contentContainer)
+			NSLayoutConstraint.activate([
+				contentContainer.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
+				contentContainer.trailingAnchor.constraint(equalTo: effectView.trailingAnchor),
+				contentContainer.topAnchor.constraint(equalTo: effectView.topAnchor),
+				contentContainer.bottomAnchor.constraint(equalTo: effectView.bottomAnchor),
+			])
+			installLayoutContainer(around: effectView)
+		}
+	}
+}
+
+@available(macOS 26.0, *)
+final class HUDGlassEffectView: NSGlassEffectView
+{
+	override init(frame frameRect: NSRect)
+	{
+		super.init(frame: frameRect)
+		style = .regular
+		cornerRadius = 14.0
+	}
+
+	required init?(coder: NSCoder)
+	{
+		super.init(coder: coder)
+		style = .regular
+		cornerRadius = 14.0
+	}
+
+	override func layout()
+	{
+		super.layout()
+		let capsuleRadius = bounds.height / 2.0
+		if capsuleRadius > 0, abs(cornerRadius - capsuleRadius) > 0.25
+		{
+			cornerRadius = capsuleRadius
+		}
+	}
+}
+
+final class HUDVisualEffectFallbackView: NSVisualEffectView
+{
+	override init(frame frameRect: NSRect)
+	{
+		super.init(frame: frameRect)
+		configure()
+	}
+
+	required init?(coder: NSCoder)
+	{
+		super.init(coder: coder)
+		configure()
+	}
+
+	private func configure()
+	{
+		material = .popover
+		blendingMode = .withinWindow
+		state = .followsWindowActiveState
+		wantsLayer = true
+		layer?.masksToBounds = true
+		layer?.cornerCurve = .continuous
+	}
+
+	override func layout()
+	{
+		super.layout()
+		layer?.cornerRadius = bounds.height / 2.0
 	}
 }

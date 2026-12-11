@@ -179,6 +179,19 @@ import Cocoa
 		}
 	}
 
+	var hasCustomLineNumbersFont: Bool
+	{
+		let fontSize = double(forKey: Preferences.PreferenceLineNumbersFontSize)
+
+		if let fontName = string(forKey: Preferences.PreferenceLineNumbersFontName), fontSize > 0,
+		   NSFont(name: fontName, size: CGFloat(fontSize)) != nil
+		{
+			return true
+		}
+
+		return false
+	}
+
 	@objc dynamic var lineNumbersFont: NSFont
 	{
 		get
@@ -192,25 +205,9 @@ import Cocoa
 			}
 			else
 			{
-				let fontNames = [
-					"SF Mono",
-					"Menlo",
-					"Monaco",
-					"Courier",
-					"Andale Mono"
-				]
-
-				for fontName in fontNames
-				{
-					if let font = NSFont(name: fontName, size: 10.0)
-					{
-						return font
-					}
-				}
-
-				// NO FONTS FOUND??
-				NSLog("Fatal error: could not find any default fonts!")
-				abort()
+				let editorPointSize = editorFont.pointSize
+				let scaledSize = min(editorPointSize, max(9.0, min(13.0, round(editorPointSize * 0.8))))
+				return NSFont.monospacedDigitSystemFont(ofSize: scaledSize, weight: .regular)
 			}
 		}
 

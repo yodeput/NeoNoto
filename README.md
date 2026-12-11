@@ -1,11 +1,9 @@
-<h1 align="center">NeoNoto</h1>
-
-<p align="center">The new version of the OG Noto text editor.</p>
 
 <p align="center">
   <img src="docs/banner.png" alt="NeoNoto app icon and banner">
 </p>
-
+<h1 align="center">NeoNoto</h1>
+<p align="center">The new version of the OG Noto text editor.</p>
 <p align="center">A beautiful and simple plain text editor for macOS, written in Swift.</p>
 
 ---
@@ -66,4 +64,3 @@ Custom themes are stored in `~/Library/Application Support/NeoNoto/Themes/`. If 
 ## Under Development
 
 This fork is maintained separately from the original Noto project.
-

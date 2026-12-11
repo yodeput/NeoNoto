@@ -21,7 +21,7 @@
 
 import Cocoa
 
-protocol EditorTheme: class
+protocol EditorTheme: AnyObject
 {
 	var name: String { get }
 	

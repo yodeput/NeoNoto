@@ -31,52 +31,105 @@ class Document: NSDocument
 	override init()
 	{
 	    super.init()
+		hasUndoManager = true
 
 		// Add your subclass-specific initialization here.
 	}
 
+	private var draftPlaceholderTitle = "Untitled"
+	private(set) var editorController: DocumentEditorController?
+	private(set) var isSessionClosed = false
+
+	func prepareEditor() -> DocumentEditorController
+	{
+		if let editor = editorController { return editor }
+		let editor = DocumentEditorController(nibName: "Document", bundle: Bundle.main)
+		editorController = editor
+		editor.setup(self)
+		sendDataToWindow()
+		return editor
+	}
+
+	func setDraftPlaceholderTitle(_ title: String)
+	{
+		draftPlaceholderTitle = title
+		updateDraftDisplayName()
+	}
+
+	func updateDraftDisplayName()
+	{
+		guard fileURL == nil, !isSessionClosed else { return }
+		let prefix = String((editorController?.text ?? loadedString ?? "").prefix(15))
+		let title = prefix.isEmpty ? draftPlaceholderTitle : prefix
+		guard displayName != title else { return }
+		displayName = title
+		for controller in windowControllers { controller.synchronizeWindowTitleWithDocumentName() }
+		NotificationCenter.default.post(name: DocumentSession.stateDidChange, object: self)
+	}
+
 	override func makeWindowControllers()
 	{
-		super.makeWindowControllers()
+		DocumentSession.shared.activate(self, show: false)
+	}
 
-		window?.setup(self)
+	override func showWindows() { DocumentSession.shared.activate(self) }
 
-		// This is a temporary hack to prevent a memory bomb caused by attempting to set the text and scroll
-		// to the user's position the last time the document was open. It only happens with very large files.
-		if 20_000 < loadedString?.count ?? 0
+	override var windowForSheet: NSWindow?
+	{
+		guard !isSessionClosed else { return nil }
+		DocumentSession.shared.activate(self, show: false)
+		return DocumentSession.shared.windowController.window
+	}
+
+	override func canClose(withDelegate delegate: Any, shouldClose: Selector?, contextInfo: UnsafeMutableRawPointer?)
+	{
+		DocumentSession.shared.activate(self)
+		super.canClose(withDelegate: delegate, shouldClose: shouldClose, contextInfo: contextInfo)
+	}
+
+	override func close()
+	{
+		guard !isSessionClosed else { return }
+		isSessionClosed = true
+		DocumentSession.shared.remove(self)
+		super.close()
+		editorController?.textView.textStorageObserver = nil
+		editorController?.textView.invisiblesLayoutManager?.editorLayoutManagerDataSource = nil
+		undoManager?.removeAllActions()
+		editorController = nil
+	}
+
+	override func updateChangeCount(_ change: NSDocument.ChangeType)
+	{
+		super.updateChangeCount(change)
+		NotificationCenter.default.post(name: DocumentSession.stateDidChange, object: self)
+	}
+
+	override var fileURL: URL?
+	{
+		didSet
 		{
-			DispatchQueue.main.asyncAfter(deadline: .now() + 0.01)
-			{
-				self.sendDataToWindow()
+			if let url = fileURL { displayName = url.lastPathComponent }
+			// AppKit records the recent URL after assigning it during open/save.
+			DispatchQueue.main.async {
+				NotificationCenter.default.post(name: RecentFilesSidebarController.historyDidChange, object: nil)
 			}
 		}
-		else
-		{
-			self.sendDataToWindow()
-		}
 	}
 
-	var window: DocumentWindow?
-	{
-		get
-		{
-			return windowControllers.first?.window as? DocumentWindow
-		}
-	}
+	var window: DocumentWindow? { DocumentSession.shared.activeDocument === self ? DocumentSession.shared.windowController.window as? DocumentWindow : nil }
 
 	var encoding: String.Encoding
 	{
 		return usedEncoding
 	}
 
+	// Keep new documents URL-less until the user explicitly completes Save.
+	override class var autosavesDrafts: Bool { false }
+
 	override class var autosavesInPlace: Bool
 	{
 		return true
-	}
-
-	override var windowNibName: NSNib.Name
-	{
-		return "Document"
 	}
 
 	override var shouldRunSavePanelWithAccessoryView: Bool
@@ -105,7 +158,7 @@ class Document: NSDocument
 
 	override func data(ofType typeName: String) throws -> Data
 	{
-		if let data = window?.text.data(using: usedEncoding)
+		if let data = (editorController?.text ?? loadedString ?? "").data(using: usedEncoding)
 		{
 			return data
 		}
@@ -125,7 +178,7 @@ class Document: NSDocument
 
 				try data(ofType: typeName).write(to: url)
 
-				self.window?.encodingDidChange(document: self, newEncoding: usedEncoding)
+				self.editorController?.encodingDidChange(document: self, newEncoding: usedEncoding)
 			}
 			else
 			{
@@ -173,7 +226,8 @@ class Document: NSDocument
 
 	override func printOperation(withSettings printSettings: [NSPrintInfo.AttributeKey: Any]) throws -> NSPrintOperation
 	{
-		if let window = self.window
+		let window = prepareEditor()
+		do
 		{
 			let jobTitle = fileURL?.lastPathComponent ?? window.textView.printJobTitle
 			let printInfo = self.printInfo.copy() as! NSPrintInfo
@@ -226,12 +280,6 @@ class Document: NSDocument
 
 			return printOperation
 		}
-		else
-		{
-			throw NSError(domain: kNeoNotoErrorDomain,
-						  code: 2001,
-						  userInfo: [NSLocalizedDescriptionKey: "Could not retrieve data to print"])
-		}
 	}
 
 	private func sendDataToWindow()
@@ -240,8 +288,9 @@ class Document: NSDocument
 
 		if let string = loadedString
 		{
-			window?.text = string
+			editorController?.text = string
 			loadedString = nil
+			updateDraftDisplayName()
 		}
 
 		undoManager?.enableUndoRegistration()
@@ -266,7 +315,7 @@ class Document: NSDocument
 						sendDataToWindow()
 
 						// Tells the window that the encoding changed
-						window?.encodingDidChange(document: self, newEncoding: usedEncoding)
+						editorController?.encodingDidChange(document: self, newEncoding: usedEncoding)
 
 						// Resets the change status
 						updateChangeCount(.changeCleared)
@@ -298,7 +347,7 @@ class Document: NSDocument
 
 	private func popFirstPendingOperationOf<T: PendingOperation>(type: T.Type) -> T?
 	{
-		if let index = pendingOperations.index(where: { stored in stored is T })
+		if let index = pendingOperations.firstIndex(where: { stored in stored is T })
 		{
 			let operation = pendingOperations[index]
 			pendingOperations.remove(at: index)
@@ -323,12 +372,12 @@ extension Document
 
 	@IBAction func increaseIndentation(_ sender: Any?)
 	{
-		window?.textView.increaseIndentation()
+		editorController?.textView.increaseIndentation()
 	}
 
 	@IBAction func decreaseIndentation(_ sender: Any?)
 	{
-		window?.textView.decreaseIndentation()
+		editorController?.textView.decreaseIndentation()
 	}
 
 	@IBAction func changeIndentationWithSegmentedControl(_ sender: NSSegmentedControl?)
@@ -336,10 +385,10 @@ extension Document
 		switch sender?.selectedSegment
 		{
 		case .some(0):
-			window?.textView.decreaseIndentation()
+			editorController?.textView.decreaseIndentation()
 
 		case .some(1):
-			window?.textView.increaseIndentation()
+			editorController?.textView.increaseIndentation()
 
 		default:
 			break

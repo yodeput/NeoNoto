@@ -21,20 +21,24 @@
 
 import Cocoa
 
-@IBDesignable
-class DocumentWindow: NSWindow
+class DocumentEditorController: NSViewController
 {
 	fileprivate var infoBarController: InfoBar? = nil
 
 	private var infoBarConstraints: [NSLayoutConstraint]? = nil
-	private var defaultTopThemeConstraint: NSLayoutConstraint? = nil
-	private var customTopThemeConstraint: NSLayoutConstraint? = nil
-	private var titleDragHandleView: WindowDragHandleView!
+	internal var currentInfoBarController: InfoBar?
+	{
+		return infoBarController
+	}
+
+	private let hudBottomClearance: CGFloat = 52.0
+	weak var document: Document?
+	private var savedScrollOrigin: NSPoint?
+	private var savedSelection: [NSValue]?
+	private var editorPane: NSView { view }
 
 	@IBOutlet var textView: EditorView!
 	@IBOutlet var textEditorBottomConstraint: NSLayoutConstraint!
-	@IBOutlet var titleBarSeparatorView: BackgroundView!
-	@IBOutlet var textEditorTopConstraint: NSLayoutConstraint!
 
 	fileprivate var characterCount: Int = 0
 	{
@@ -82,33 +86,16 @@ class DocumentWindow: NSWindow
 		}
 	}
 
-	override var toolbar: NSToolbar?
-	{
-		willSet
-		{
-			if let toolbar = self.toolbar
-			{
-				toolbar.removeObserver(self, forKeyPath: "dynamicIsVisible")
-			}
-		}
-
-		didSet
-		{
-			if let toolbar = self.toolbar
-			{
-				toolbar.addObserver(self, forKeyPath: "dynamicIsVisible", options: .new, context: nil)
-			}
-		}
-	}
-
 	internal func setup(_ document: Document)
 	{
+		self.document = document
+		_ = view
 		for observedPreference in observedPreferences
 		{
 			Preferences.instance.addObserver(self, forKeyPath: observedPreference, options: .new, context: nil)
 		}
 
-		setupWindowStyle()
+		textView.minSize = .zero
 
 		self.setupInfoBar()
 
@@ -124,30 +111,13 @@ class DocumentWindow: NSWindow
 
 		textView.invisiblesLayoutManager?.editorLayoutManagerDataSource = self
 		textView.lineNumbersVisible = Preferences.instance.autoshowLineNumbers
+		textView.delegate = self
 		textView.undoManager?.removeAllActions()
 		textView.textStorageObserver = self
-		textView.delegate = self
-
-		let dragHandle = WindowDragHandleView(frame: NSMakeRect(0, 0, 100, 80))
-		dragHandle.backgroundColor = Preferences.instance.editorTheme.editorBackground.withAlphaComponent(0.5)
-		dragHandle.isHidden = toolbar?.isVisible ?? true
-		self.contentView?.addSubview(dragHandle)
-
-		let constraints: [NSLayoutConstraint] =
-			NSLayoutConstraint.constraints(withVisualFormat: "H:|-0-[view]-0-|", options: [], metrics: nil, views: ["view": dragHandle]) +
-			NSLayoutConstraint.constraints(withVisualFormat: "V:|-0-[view(22)]", options: [], metrics: nil, views: ["view": dragHandle])
-
-		NSLayoutConstraint.activate(constraints)
-
-		titleDragHandleView = dragHandle
 	}
 
 	deinit
 	{
-		if let toolbar = self.toolbar
-		{
-			toolbar.removeObserver(self, forKeyPath: "dynamicIsVisible")
-		}
 
 		for observedPreference in observedPreferences
 		{
@@ -155,25 +125,6 @@ class DocumentWindow: NSWindow
 		}
 
 		removeThemeObserver()
-	}
-
-	override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
-	{
-		if menuItem.action == #selector(DocumentWindow.toggleLineNumbers(_:))
-		{
-			menuItem.title = textView.lineNumbersVisible ? "Hide Line Numbers" : "Show Line Numbers"
-		}
-		else if menuItem.action == #selector(DocumentWindow.toggleShowInvisibles(_:))
-		{
-			menuItem.title = textView.showsInvisibleCharacters ? "Hide Invisible Characters" : "Show Invisible Characters"
-		}
-
-		return super.validateMenuItem(menuItem)
-	}
-
-	override func mouseDragged(with event: NSEvent)
-	{
-		super.mouseDragged(with: event)
 	}
 
 	@IBAction func jumpToALine(_ sender: Any?)
@@ -188,7 +139,7 @@ class DocumentWindow: NSWindow
 		textField.frame = NSMakeRect(0, 0, 90, 22)
 		alert.accessoryView = textField
 
-		alert.beginSheetModal(for: self)
+		alert.beginSheetModal(for: view.window!)
 		{
 			response in
 
@@ -201,7 +152,7 @@ class DocumentWindow: NSWindow
 					warning.messageText = "No such line “\(textField.stringValue)”."
 					warning.addButton(withTitle: "OK")
 
-					warning.beginSheetModal(for: self)
+					warning.beginSheetModal(for: self.view.window!)
 				}
 			}
 		}
@@ -270,13 +221,6 @@ class DocumentWindow: NSWindow
 		}
 	}
 
-	private func setupWindowStyle()
-	{
-		updateWindowToolbarStyle()
-
-		minSize = NSSize(width: 300, height: 200)
-	}
-
 	private func setupInfoBar()
 	{
 		if let infoBarConstraints = self.infoBarConstraints
@@ -297,26 +241,17 @@ class DocumentWindow: NSWindow
 			let infoBarController = HUDInfoBarController.make()
 			let infoBar = infoBarController.view
 
-			if let contentView = self.contentView
+			if let contentView = Optional(self.editorPane)
 			{
 				infoBar.translatesAutoresizingMaskIntoConstraints = false
 				contentView.addSubview(infoBar)
 
-				var constraints = NSLayoutConstraint.constraints(withVisualFormat: "V:[infoBar]-16-|",
-																 metrics: nil,
-																 views: ["infoBar": infoBar])
-
-				constraints.append(contentsOf: NSLayoutConstraint.constraints(withVisualFormat: "H:|-(>=30)-[infoBar]-(>=20)-|",
-																			  metrics: nil,
-																			  views: ["infoBar": infoBar]))
-
-				constraints.append(NSLayoutConstraint(item: contentView,
-													  attribute: .centerX,
-													  relatedBy: .equal,
-													  toItem: infoBar,
-													  attribute: .centerX,
-													  multiplier: 1.0,
-													  constant: 0.0))
+				let constraints: [NSLayoutConstraint] = [
+					infoBar.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16.0),
+					infoBar.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+					infoBar.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: 16.0),
+					infoBar.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -16.0)
+				]
 
 				infoBarConstraints = constraints
 
@@ -331,7 +266,7 @@ class DocumentWindow: NSWindow
 			let infoBarController = StatusInfoBarController.make()
 			let infoBar = infoBarController.view
 
-			if let contentView = self.contentView
+			if let contentView = Optional(self.editorPane)
 			{
 				infoBar.translatesAutoresizingMaskIntoConstraints = false
 				contentView.addSubview(infoBar)
@@ -358,10 +293,11 @@ class DocumentWindow: NSWindow
 			break
 		}
 
+		updateEditorInsets()
 		updateEditorColors()
 		updateDocumentMetrics()
 
-		infoBarController?.setEncoding((delegate as? Document)?.encoding.description ?? "<error>")
+		infoBarController?.setEncoding(document?.encoding.description ?? "<error>")
 	}
 
 	fileprivate func updateDocumentMetrics()
@@ -434,45 +370,20 @@ class DocumentWindow: NSWindow
 				break
 			}
 		}
-		else if object is NSToolbar
-		{
-			switch keyPath
-			{
-			case .some("dynamicIsVisible"):
-				updateWindowToolbarStyle()
-
-			default:
-				break
-			}
-		}
-
 		textView.undoManager?.enableUndoRegistration()
 	}
 
-	private func updateWindowToolbarStyle()
+	private func updateEditorInsets()
 	{
-		guard let visible = toolbar?.isVisible else
+		textView.textContainerInset = NSSize(width: textView.textContainerInset.width, height: 10.0)
+
+		if let scrollView = textView.enclosingScrollView
 		{
-			return
+			scrollView.automaticallyAdjustsContentInsets = true
+			let bottomSafeInset: CGFloat = (infoBarController is HUDInfoBarController) ? hudBottomClearance : 0.0
+			scrollView.additionalSafeAreaInsets = NSEdgeInsets(top: 0.0, left: 0.0, bottom: bottomSafeInset, right: 0.0)
+			textView.lineNumbersView?.needsDisplay = true
 		}
-		
-		let animator = self.animator()
-
-		textView.textContainerInset = NSSize(width: textView.textContainerInset.width, height: visible ? 10 : 32)
-
-		if visible
-		{
-			animator.styleMask = styleMask.subtracting([.fullSizeContentView, .borderless])
-		}
-		else
-		{
-			animator.styleMask = styleMask.union([.fullSizeContentView, .borderless])
-		}
-
-		animator.titlebarAppearsTransparent = !visible
-
-		titleBarSeparatorView.isHidden = !visible
-		titleDragHandleView?.isHidden = visible
 	}
 
 	private func updateEditorFont()
@@ -485,22 +396,15 @@ class DocumentWindow: NSWindow
 	private func updateEditorColors()
 	{
 		let theme = Preferences.instance.editorTheme
-		let isDark = theme.editorBackground.isDarkColor
+		(view.window?.windowController as? WelcomeWindowController)?.updateWindowAppearance()
+		view.window?.isOpaque = false
 
-		appearance = NSAppearance(named: (isDark ? .vibrantDark : .vibrantLight))!
-
-		if let hudController = infoBarController as? HUDInfoBarController
-		{
-			hudController.setDarkMode(!isDark)
-		}
-		else if let statusController = infoBarController as? StatusInfoBarController
+		if let statusController = infoBarController as? StatusInfoBarController
 		{
 			statusController.setTextColor(theme.lineNumbersForeground)
 			statusController.setBackgroundColor(theme.lineNumbersBackground)
 		}
 
-		backgroundColor = theme.editorBackground
-		titleDragHandleView?.backgroundColor = theme.editorBackground.withAlphaComponent(0.5)
 		textView.setColorsFromTheme(theme: theme)
 	}
 	
@@ -544,15 +448,22 @@ class DocumentWindow: NSWindow
 	}
 }
 
-extension DocumentWindow: NSTextViewDelegate
+extension DocumentEditorController: NSTextViewDelegate
 {
+	func undoManager(for view: NSTextView) -> UndoManager? { document?.undoManager }
+
+	func textDidChange(_ notification: Notification)
+	{
+		document?.updateDraftDisplayName()
+	}
+
 	func textViewDidChangeSelection(_ notification: Notification)
 	{
 		textView.lineNumbersView?.needsDisplay = true
 	}
 }
 
-extension DocumentWindow: TextStorageObserver
+extension DocumentEditorController: TextStorageObserver
 {
 	func textStorageWillUpdateMetrics(_ textStorage: MetricsTextStorage)
 	{
@@ -582,7 +493,7 @@ extension DocumentWindow: TextStorageObserver
 	}
 }
 
-extension DocumentWindow: EditorLayoutManagerDataSource
+extension DocumentEditorController: EditorLayoutManagerDataSource
 {
 	func invisiblesColor() -> NSColor
 	{
@@ -619,10 +530,83 @@ extension CGRect
 	}
 }
 
-extension DocumentWindow
+extension DocumentEditorController
 {
 	func encodingDidChange(document: Document, newEncoding: String.Encoding)
 	{
 		infoBarController?.setEncoding(document.encoding.description)
+	}
+}
+
+
+extension DocumentEditorController
+{
+	func preserveViewState()
+	{
+		textView.breakUndoCoalescing()
+		savedScrollOrigin = textView.enclosingScrollView?.contentView.bounds.origin
+		savedSelection = textView.selectedRanges
+	}
+
+	func restoreViewState()
+	{
+		updateEditorColors()
+		view.layoutSubtreeIfNeeded()
+		if let selection = savedSelection { textView.selectedRanges = selection }
+		if let origin = savedScrollOrigin, let scroll = textView.enclosingScrollView {
+			scroll.contentView.scroll(to: origin)
+			scroll.reflectScrolledClipView(scroll.contentView)
+		}
+	}
+}
+
+/// The single native window forwards editor commands to its active document's editor.
+final class DocumentWindow: NSWindow
+{
+	var session: DocumentSession { (windowController as! WelcomeWindowController).session }
+	var editorController: DocumentEditorController? { session.activeDocument?.editorController }
+	var textView: EditorView! { editorController?.textView }
+	var editorPane: NSView? { editorController?.view }
+	var currentInfoBarController: InfoBar? { editorController?.currentInfoBarController }
+	var documentSplitViewController: NSSplitViewController? { (windowController as? WelcomeWindowController)?.splitViewController }
+	var recentFilesController: RecentFilesSidebarController? { (windowController as? WelcomeWindowController)?.recentFilesController }
+	var text: String {
+		get { textView?.string ?? "" }
+		set { textView?.string = newValue }
+	}
+
+	override func performClose(_ sender: Any?)
+	{
+		if let document = session.activeDocument { session.requestClose(document) }
+		else { super.performClose(sender) }
+	}
+
+	override func validateMenuItem(_ item: NSMenuItem) -> Bool
+	{
+		if item.action == #selector(toggleSidebar(_:)) {
+			item.title = documentSplitViewController?.splitViewItems.first?.isCollapsed == true ? "Show Sidebar" : "Hide Sidebar"
+			return true
+		}
+		if item.action == #selector(toggleLineNumbers(_:)) { item.title = textView?.lineNumbersVisible == true ? "Hide Line Numbers" : "Show Line Numbers" }
+		if item.action == #selector(toggleShowInvisibles(_:)) { item.title = textView?.showsInvisibleCharacters == true ? "Hide Invisible Characters" : "Show Invisible Characters" }
+		if [#selector(toggleLineNumbers(_:)), #selector(toggleShowInvisibles(_:)), #selector(jumpToALine(_:)), #selector(copyDocumentStatToPasteboard(_:))].contains(where: { $0 == item.action }) { return editorController != nil }
+		return super.validateMenuItem(item)
+	}
+
+	@IBAction func toggleSidebar(_ sender: Any?) { (windowController as? WelcomeWindowController)?.toggleSidebar(sender) }
+	@IBAction func toggleLineNumbers(_ sender: Any?) { editorController?.toggleLineNumbers(sender) }
+	@IBAction func toggleShowInvisibles(_ sender: Any?) { editorController?.toggleShowInvisibles(sender) }
+	@IBAction func jumpToALine(_ sender: Any?) { editorController?.jumpToALine(sender) }
+	@IBAction func copyDocumentStatToPasteboard(_ sender: Any?) { editorController?.copyDocumentStatToPasteboard(sender) }
+	func encodingDidChange(document: Document, newEncoding: String.Encoding) { editorController?.encodingDidChange(document: document, newEncoding: newEncoding) }
+}
+
+extension DocumentEditorController: NSMenuItemValidation
+{
+	func validateMenuItem(_ item: NSMenuItem) -> Bool
+	{
+		if item.action == #selector(toggleLineNumbers(_:)) { item.title = textView.lineNumbersVisible ? "Hide Line Numbers" : "Show Line Numbers" }
+		if item.action == #selector(toggleShowInvisibles(_:)) { item.title = textView.showsInvisibleCharacters ? "Hide Invisible Characters" : "Show Invisible Characters" }
+		return true
 	}
 }

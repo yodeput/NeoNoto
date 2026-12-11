@@ -25,12 +25,21 @@ let kRulerMargin: CGFloat = 10.0
 
 class LineNumbersRulerView: NSRulerView
 {
+	private let minimumThickness: CGFloat = 28.0
+	private let leadingTextInset: CGFloat = 8.0
+	private let trailingTextInset: CGFloat = 9.0
+	private let pillLeadingInset: CGFloat = 4.0
+	private let pillTrailingInset: CGFloat = 5.0
+
+	private var usesDefaultSystemFont: Bool = !Preferences.instance.hasCustomLineNumbersFont
+
 	// MARK: - Initializers and Deinitializer
 
 	override init(scrollView: NSScrollView?, orientation: NSRulerView.Orientation)
 	{
 		super.init(scrollView: scrollView, orientation: orientation)
 
+		configureDefaults()
 		setupStateObservers()
 	}
 
@@ -38,6 +47,7 @@ class LineNumbersRulerView: NSRulerView
 	{
 		super.init(coder: coder)
 
+		configureDefaults()
 		setupStateObservers()
 	}
 
@@ -59,6 +69,8 @@ class LineNumbersRulerView: NSRulerView
 		didSet
 		{
 			invalidateHashMarks()
+			ruleThickness = requiredThickness
+			needsDisplay = true
 		}
 	}
 
@@ -89,16 +101,7 @@ class LineNumbersRulerView: NSRulerView
 	{
 		if let keyPath = keyPath, ["lineNumbersFont", "editorFont"].contains(keyPath) && object is Preferences
 		{
-			let pref = Preferences.instance
-			var font = pref.lineNumbersFont
-			
-			if font.pointSize > pref.editorFont.pointSize,
-				let smallerFont = NSFont(descriptor: font.fontDescriptor, size: pref.editorFont.pointSize)
-			{
-				font = smallerFont
-			}
-			
-			self.font = font
+			applyPreferredFont()
 		}
 	}
 
@@ -113,13 +116,63 @@ class LineNumbersRulerView: NSRulerView
 		needsDisplay = true
 	}
 
+	@objc func textViewFrameDidChange(notification: Notification)
+	{
+		needsDisplay = true
+	}
+
+	@objc func windowKeyStateDidChange(notification: Notification)
+	{
+		needsDisplay = true
+	}
+
 	// MARK: - Override Methods
+
+	override func viewWillMove(toWindow newWindow: NSWindow?)
+	{
+		if let oldWindow = window
+		{
+			NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: oldWindow)
+			NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: oldWindow)
+		}
+
+		super.viewWillMove(toWindow: newWindow)
+	}
+
+	override func viewDidMoveToWindow()
+	{
+		super.viewDidMoveToWindow()
+
+		if let window = window
+		{
+			NotificationCenter.default.addObserver(self,
+			                                       selector: #selector(LineNumbersRulerView.windowKeyStateDidChange(notification:)),
+			                                       name: NSWindow.didBecomeKeyNotification,
+			                                       object: window)
+			NotificationCenter.default.addObserver(self,
+			                                       selector: #selector(LineNumbersRulerView.windowKeyStateDidChange(notification:)),
+			                                       name: NSWindow.didResignKeyNotification,
+			                                       object: window)
+		}
+
+		needsDisplay = true
+	}
 
 	override var clientView: NSView?
 	{
 		didSet
 		{
-			NotificationCenter.default.removeObserver(self)
+			if let oldTextView = oldValue as? EditorView
+			{
+				NotificationCenter.default.removeObserver(self, name: NSTextStorage.didProcessEditingNotification, object: oldTextView.textStorage)
+				NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: oldTextView)
+			}
+
+			if let contentView = scrollView?.contentView
+			{
+				NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: contentView)
+				NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: contentView)
+			}
 
 			if clientView == nil
 			{
@@ -128,26 +181,55 @@ class LineNumbersRulerView: NSRulerView
 
 			if let textView = self.textView
 			{
+				textView.postsFrameChangedNotifications = true
 				NotificationCenter.default.addObserver(self,
 				                                       selector: #selector(LineNumbersRulerView.textDidChange(notification:)),
 				                                       name: NSTextStorage.didProcessEditingNotification,
 				                                       object: textView.textStorage)
+				NotificationCenter.default.addObserver(self,
+				                                       selector: #selector(LineNumbersRulerView.textViewFrameDidChange(notification:)),
+				                                       name: NSView.frameDidChangeNotification,
+				                                       object: textView)
 			}
 
 			if let contentView = scrollView?.contentView
 			{
+				contentView.postsBoundsChangedNotifications = true
+				contentView.postsFrameChangedNotifications = true
 				NotificationCenter.default.addObserver(self,
 				                                       selector: #selector(LineNumbersRulerView.scrollViewDidScroll(notification:)),
 				                                       name: NSView.boundsDidChangeNotification,
 				                                       object: contentView)
+				NotificationCenter.default.addObserver(self,
+				                                       selector: #selector(LineNumbersRulerView.scrollViewDidScroll(notification:)),
+				                                       name: NSView.frameDidChangeNotification,
+				                                       object: contentView)
 			}
+
+			ruleThickness = requiredThickness
 		}
+	}
+
+	// The scroll view sits in a layer-backed window (Document.xib). A ruler that is neither
+	// opaque nor layer-backed is not reliably composited there: its numbers can be dropped
+	// or, conversely, painted over the text view. Match the text view so both composite.
+	override var isOpaque: Bool
+	{
+		return true
+	}
+
+	override func draw(_ dirtyRect: NSRect)
+	{
+		let clipRect = dirtyRect.intersection(bounds)
+		guard !clipRect.isEmpty, let background = textView?.backgroundColor else { return }
+		background.setFill()
+		clipRect.fill()
+		drawHashMarksAndLabels(in: clipRect)
 	}
 
 	override func drawHashMarksAndLabels(in rect: NSRect)
 	{
 		guard let textView				= textView,
-			  let scrollView			= scrollView,
 			  let textString: NSString	= textView.textStorage?.string as NSString?,
 			  let layoutManager			= textView.layoutManager as? EditorLayoutManager,
 			  let textContainer			= textView.textContainer,
@@ -157,103 +239,93 @@ class LineNumbersRulerView: NSRulerView
 			return
 		}
 
-		backgroundColor.setFill()
-		rect.fill()
+		// AppKit can request drawing outside the ruler's bounds on macOS 14 and later.
+		let clipRect = rect.intersection(bounds)
+		guard !clipRect.isEmpty else
+		{
+			return
+		}
 
-		textColor.setStroke()
+		NSGraphicsContext.saveGraphicsState()
+		defer { NSGraphicsContext.restoreGraphicsState() }
+		NSBezierPath.clip(clipRect)
+
 
 		let emptyText			= textString.length == 0
 		let lastCharIndex		= emptyText ? 0 : textString.length - 1
 		let lastCharIsNewLine	= emptyText ? false : textString.character(at: lastCharIndex) == unichar(0x0A)
-		let boundsRect			= scrollView.contentView.bounds
-		let heightInset			= textView.textContainerInset.height
-		let visibleRect			= CGRect(x: boundsRect.origin.x, y: boundsRect.origin.y - heightInset,
-		               			         width: boundsRect.size.width, height: boundsRect.size.height + heightInset * 2.0)
-		let visibleRange		= layoutManager.glyphRange(forBoundingRect: visibleRect, in: textContainer)
-		let gutterWidth			= requiredThickness
-		let topScrollOffset		= boundsRect.origin.y
-
-		var columnRect: CGRect = .zero
-		var lineNumber: UInt = 0
+		let textOrigin			= textView.textContainerOrigin
+		let rulerInTextView		= textView.convert(bounds, from: self)
+		let visibleContainerRect = CGRect(x: 0,
+		                                  y: rulerInTextView.origin.y - textOrigin.y,
+		                                  width: max(textView.bounds.width, 1.0),
+		                                  height: rulerInTextView.height)
+		let visibleRange		= layoutManager.glyphRange(forBoundingRect: visibleContainerRect, in: textContainer)
 
 		layoutManager.enumerateLineFragments(forGlyphRange: visibleRange)
 		{
-			(rect, usedRect, textContainer, glyphRange, stop) in
+			(lineFragmentRect, _, _, glyphRange, _) in
 
 			let charRange = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
 			let paraRange = textString.paragraphRange(for: charRange)
 
 			if charRange.location == paraRange.location
 			{
-				let gutterAttributes: [NSAttributedString.Key : Any]
-				let intersectionRange = NSIntersectionRange(paraRange, selectedRange)
+				let isSelected = self.isParagraphSelected(paraRange: paraRange,
+				                                          selectedRange: selectedRange,
+				                                          textLength: textString.length,
+				                                          lastCharIsNewLine: lastCharIsNewLine)
+				let lineInTextView = lineFragmentRect.offsetBy(dx: textOrigin.x, dy: textOrigin.y)
+				let lineInRuler = self.convert(lineInTextView, from: textView)
+				let lineNumber = layoutManager.lineNumber(for: charRange) + 1
 
-				if !(intersectionRange.location == 0 && intersectionRange.length == 0) // Normal intersection
-					|| (paraRange.location == 0 && selectedRange.location == 0) // first char of first line
-					|| ((NSMaxRange(paraRange) == selectedRange.location) && (selectedRange.location == lastCharIndex + 1) && !lastCharIsNewLine) // last char of last line (with other chars after the last \n)
-				{
-					gutterAttributes = self.selectedNumberTextAttributes
-				}
-				else
-				{
-					gutterAttributes = self.numberTextAttributes
-				}
-
-				columnRect = CGRect(x: 0, y: rect.origin.y + heightInset, width: gutterWidth - 8.0, height: rect.size.height)
-				lineNumber = layoutManager.lineNumber(for: charRange) + 1
-
-				let numberString = NSString(string: "\(lineNumber)")
-
-				let size = numberString.size(withAttributes: gutterAttributes)
-				let drawRect = columnRect.offsetBy(dx: 0, dy: (columnRect.height - size.height) / 2 - topScrollOffset)
-
-				numberString.draw(in: drawRect, withAttributes: gutterAttributes)
+				self.drawLineNumber(lineNumber, inLineBand: lineInRuler, isSelected: isSelected)
 			}
-
-			// This information will be used to properly place the line number for the empty line special case below
-			columnRect = columnRect.offsetBy(dx: 0, dy: rect.size.height)
 		}
 
 		// Special case: Draw line number for empty trailing lines and for the empty string text.
 		if emptyText || lastCharIsNewLine
 		{
-			let gutterAttributes: [NSAttributedString.Key : Any]
+			let extraFragmentRect = layoutManager.extraLineFragmentRect
+			let extraInTextView: CGRect
 
-			if NSMaxRange(selectedRange) > lastCharIndex || lastCharIndex == 0
+			if !extraFragmentRect.isEmpty
 			{
-				gutterAttributes = selectedNumberTextAttributes
+				extraInTextView = extraFragmentRect.offsetBy(dx: textOrigin.x, dy: textOrigin.y)
 			}
 			else
 			{
-				gutterAttributes = numberTextAttributes
+				let editorFont = textView.font ?? Preferences.instance.editorFont
+				let lineHeight = layoutManager.defaultLineHeight(for: editorFont)
+				extraInTextView = CGRect(x: textOrigin.x, y: textOrigin.y, width: max(textView.bounds.width, 1.0), height: lineHeight)
 			}
 
-			let numberString = NSString(string: "\(lineNumber + 1)")
-			let size = numberString.size(withAttributes: gutterAttributes)
-
-			if emptyText
+			let extraInRuler = convert(extraInTextView, from: textView)
+			if extraInRuler.intersects(clipRect)
 			{
-				let font = (textView.font ?? Preferences.instance.editorFont)
-				let normalSize = font.ascender - font.descender
+				let extraLineNumber: UInt
+				if emptyText
+				{
+					extraLineNumber = 1
+				}
+				else
+				{
+					let lastParaRange = textString.paragraphRange(for: NSRange(location: lastCharIndex, length: 0))
+					extraLineNumber = layoutManager.lineNumber(for: lastParaRange) + 2
+				}
 
-				// Unfortunately AppKit is not returning a sane value for the following commented call, which should produce the
-				// same height value as the height value of the `rect` parameter of the `enumerateLineFragments()` callback.
-				// The hack used above is close enough to produce a visually consistent value, even though it is still a bit off.
-//				let normalSize = NSString(string: " ").size(withAttributes: textView.typingAttributes).height
-				columnRect = CGRect(x: 0, y: 0, width: gutterWidth - 8.0, height: normalSize)
+				let isSelected = isTrailingEmptyLineSelected(selectedRange: selectedRange,
+				                                             textLength: textString.length,
+				                                             emptyText: emptyText)
+
+				drawLineNumber(extraLineNumber, inLineBand: extraInRuler, isSelected: isSelected)
 			}
-
-			columnRect = columnRect.offsetBy(dx: 0, dy: emptyText ? heightInset : 0.0)
-
-			let drawRect = columnRect.offsetBy(dx: 0, dy: (columnRect.height - size.height) / 2 - topScrollOffset)
-
-			numberString.draw(in: drawRect, withAttributes: gutterAttributes)
 		}
+
 	}
 
 	override var requiredThickness: CGFloat
 	{
-		let defaultThickness = CGFloat(20.0)
 		var lineCount = 1
 
 		if let textLineCount = textView?.textMetrics?.lines, textLineCount > 0
@@ -261,19 +333,126 @@ class LineNumbersRulerView: NSRulerView
 			lineCount = textLineCount
 		}
 
-		let digits = Int(log10(Double(lineCount)) + 1)
+		let digits = max(1, Int(log10(Double(lineCount))) + 1)
 		let sampleString = String(repeating: "8", count: digits) as NSString
-		let requiredThickness = sampleString.size(withAttributes: numberTextAttributes).width
+		let regularWidth = sampleString.size(withAttributes: numberTextAttributes).width
+		let selectedWidth = sampleString.size(withAttributes: selectedNumberTextAttributes).width
+		let digitsWidth = max(regularWidth, selectedWidth)
 
-		return ceil(max(defaultThickness, 8.0 + requiredThickness + kRulerMargin * 2.0))
+		return ceil(max(minimumThickness, leadingTextInset + digitsWidth + trailingTextInset))
+	}
+
+	// MARK: - Internal Helpers (Testable)
+
+	internal func isParagraphSelected(paraRange: NSRange,
+	                                  selectedRange: NSRange,
+	                                  textLength: Int,
+	                                  lastCharIsNewLine: Bool) -> Bool
+	{
+		if selectedRange.length == 0
+		{
+			if NSLocationInRange(selectedRange.location, paraRange)
+			{
+				return true
+			}
+
+			if !lastCharIsNewLine && selectedRange.location == textLength && NSMaxRange(paraRange) == textLength
+			{
+				return true
+			}
+
+			return false
+		}
+
+		return NSIntersectionRange(paraRange, selectedRange).length > 0
+	}
+
+	internal func isTrailingEmptyLineSelected(selectedRange: NSRange,
+	                                          textLength: Int,
+	                                          emptyText: Bool) -> Bool
+	{
+		if emptyText
+		{
+			return true
+		}
+
+		if selectedRange.length == 0
+		{
+			return selectedRange.location == textLength
+		}
+
+		return NSMaxRange(selectedRange) >= textLength
 	}
 
 	// MARK: - Private Methods
+
+	private func configureDefaults()
+	{
+		reservedThicknessForMarkers = 0
+		reservedThicknessForAccessoryView = 0
+		applyPreferredFont()
+		ruleThickness = requiredThickness
+	}
+
+	private func applyPreferredFont()
+	{
+		let pref = Preferences.instance
+		let hasCustomFont = pref.hasCustomLineNumbersFont
+		usesDefaultSystemFont = !hasCustomFont
+		self.font = pref.lineNumbersFont
+	}
 
 	private func setupStateObservers()
 	{
 		Preferences.instance.addObserver(self, forKeyPath: "lineNumbersFont", options: .new, context: nil)
 		Preferences.instance.addObserver(self, forKeyPath: "editorFont", options: .new, context: nil)
+	}
+
+	private func drawLineNumber(_ lineNumber: UInt, inLineBand lineBandRect: NSRect, isSelected: Bool)
+	{
+		let drawingToScreen = NSGraphicsContext.currentContextDrawingToScreen()
+		let attributes = (isSelected && drawingToScreen) ? selectedNumberTextAttributes : numberTextAttributes
+		let numberString = NSString(string: "\(lineNumber)")
+		let numberSize = numberString.size(withAttributes: attributes)
+
+		if isSelected && drawingToScreen
+		{
+			drawCurrentLineHighlight(in: lineBandRect, numberHeight: numberSize.height)
+		}
+
+		let textMinX = usesRTL ? trailingTextInset : leadingTextInset
+		let textWidth = max(0, bounds.width - leadingTextInset - trailingTextInset)
+		let drawY = lineBandRect.minY + (lineBandRect.height - numberSize.height) / 2.0
+		let drawRect = CGRect(x: textMinX, y: drawY, width: textWidth, height: numberSize.height)
+
+		numberString.draw(in: drawRect, withAttributes: attributes)
+	}
+
+	private func drawCurrentLineHighlight(in lineBandRect: NSRect, numberHeight: CGFloat)
+	{
+		let pillHeight = min(lineBandRect.height, max(numberHeight + 3.0, lineBandRect.height - 2.0))
+		let pillMinX = usesRTL ? pillTrailingInset : pillLeadingInset
+		let pillMaxX = bounds.width - (usesRTL ? pillLeadingInset : pillTrailingInset)
+		let pillWidth = max(0, pillMaxX - pillMinX)
+
+		guard pillWidth > 0, pillHeight > 0 else
+		{
+			return
+		}
+
+		let pillY = lineBandRect.midY - pillHeight / 2.0
+		let pillRect = CGRect(x: pillMinX, y: pillY, width: pillWidth, height: pillHeight).intersection(bounds)
+
+		guard !pillRect.isEmpty else
+		{
+			return
+		}
+
+		let cornerRadius = min(4.5, pillRect.height / 2.0)
+		let highlightPath = NSBezierPath(roundedRect: pillRect, xRadius: cornerRadius, yRadius: cornerRadius)
+
+		currentLineHighlightColor.setFill()
+		highlightPath.fill()
 	}
 
 	private var textView: EditorView?
@@ -284,6 +463,45 @@ class LineNumbersRulerView: NSRulerView
 	private var usesRTL: Bool
 	{
 		return NSApplication.shared.userInterfaceLayoutDirection == .rightToLeft
+	}
+
+	private var isWindowFocused: Bool
+	{
+		return window?.isKeyWindow ?? true
+	}
+
+	private var currentLineHighlightColor: NSColor
+	{
+		let isDark = backgroundColor.isDarkColor
+
+		if isWindowFocused
+		{
+			return NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.22 : 0.13)
+		}
+
+		return (isDark ? NSColor.white : NSColor.black).withAlphaComponent(isDark ? 0.10 : 0.06)
+	}
+
+	private var selectedTextColor: NSColor
+	{
+		let isDark = backgroundColor.isDarkColor
+
+		if isWindowFocused
+		{
+			return isDark ? NSColor.white.withAlphaComponent(0.92) : NSColor.black.withAlphaComponent(0.84)
+		}
+
+		return isDark ? NSColor.white.withAlphaComponent(0.72) : NSColor.black.withAlphaComponent(0.65)
+	}
+
+	private var selectedNumberFont: NSFont
+	{
+		if usesDefaultSystemFont
+		{
+			return NSFont.monospacedDigitSystemFont(ofSize: font.pointSize, weight: .medium)
+		}
+
+		return font
 	}
 
 	private var numberParagraphStyle: NSParagraphStyle
@@ -307,8 +525,8 @@ class LineNumbersRulerView: NSRulerView
 	private var selectedNumberTextAttributes: [NSAttributedString.Key : Any]
 	{
 		return [
-			.font: font,
-			.foregroundColor: backgroundColor.isDarkColor ? NSColor.white : NSColor.black,
+			.font: selectedNumberFont,
+			.foregroundColor: selectedTextColor,
 			.paragraphStyle: numberParagraphStyle
 		]
 	}

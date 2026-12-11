@@ -1,0 +1,393 @@
+import AppKit
+
+/// Uses the document controller's history without reading document contents.
+final class RecentFilesSidebarController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate
+{
+	static let historyDidChange = Notification.Name("RecentDocumentHistoryDidChange")
+	var recentURLs: () -> [URL] = { NSDocumentController.shared.recentDocumentURLs }
+	var openURL: (URL) -> Void = { url in
+		NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
+			if let error = error { NSApp.presentError(error) }
+		}
+	}
+	var newDocument: () -> Void = { NSDocumentController.shared.newDocument(nil) }
+	var showSettings: () -> Void = {
+		NSApp.sendAction(#selector(AppDelegate.showPreferences(_:)), to: NSApp.delegate, from: NSApp)
+	}
+	var draftDocuments: () -> [Document] = { DocumentSession.shared.documents.filter { $0.fileURL == nil } }
+	var openDocuments: () -> [Document] = { DocumentSession.shared.documents }
+	var activeDocument: () -> Document? = { DocumentSession.shared.activeDocument }
+	var activateDocument: (Document) -> Void = { DocumentSession.shared.activate($0) }
+	private enum Entry {
+		case document(Document), recentHeader, file(URL)
+		var key: String? {
+			switch self {
+			case .document(let document): return document.fileURL?.absoluteString ?? String(describing: ObjectIdentifier(document))
+			case .file(let url): return url.absoluteString
+			case .recentHeader: return nil
+			}
+		}
+	}
+	private var entries: [Entry] = []
+	private(set) var urls: [URL] = []
+	let searchField = NSSearchField()
+	let tableView = FilesTableView()
+	let footerView = NSView()
+	let newDocumentButton = NSButton()
+	let settingsButton = NSButton()
+	private let scrollView = NSScrollView()
+	private let emptyLabel = NSTextField(wrappingLabelWithString: "No Recent Files")
+	private let emptyState = NSStackView()
+	private var observers: [NSObjectProtocol] = []
+
+	override func loadView()
+	{
+		let contentView = NSView()
+		view = contentView
+
+		searchField.placeholderString = "Search files…"
+		searchField.sendsWholeSearchString = false
+		searchField.sendsSearchStringImmediately = true
+		searchField.delegate = self
+		searchField.target = self
+		searchField.action = #selector(searchChanged(_:))
+		searchField.setAccessibilityLabel("Search Files")
+
+		let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("recentFile"))
+		tableView.addTableColumn(column)
+		tableView.headerView = nil
+		tableView.style = .inset
+		tableView.floatsGroupRows = false
+		tableView.rowHeight = 26
+		tableView.intercellSpacing = NSSize(width: 0, height: 0)
+		tableView.backgroundColor = .clear
+		tableView.dataSource = self
+		tableView.delegate = self
+		tableView.target = self
+		tableView.action = #selector(openSelectedFile(_:))
+		tableView.doubleAction = #selector(openSelectedFile(_:))
+		tableView.allowsEmptySelection = true
+		tableView.setAccessibilityLabel("Files")
+		tableView.rowMenu = { [weak self] row in self?.contextMenu(forRow: row) }
+		scrollView.documentView = tableView
+		scrollView.hasVerticalScroller = true
+		scrollView.drawsBackground = false
+		scrollView.contentView.drawsBackground = false
+		scrollView.automaticallyAdjustsContentInsets = true
+
+		emptyLabel.textColor = .secondaryLabelColor
+		emptyLabel.alignment = .center
+		let openButton = NSButton(title: "Open…", target: self, action: #selector(openDocument(_:)))
+		openButton.bezelStyle = .rounded
+		emptyState.orientation = .vertical
+		emptyState.spacing = 8
+		emptyState.addArrangedSubview(emptyLabel)
+		emptyState.addArrangedSubview(openButton)
+
+		newDocumentButton.title = ""
+		newDocumentButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+		newDocumentButton.imagePosition = .imageOnly
+		newDocumentButton.target = self
+		newDocumentButton.action = #selector(createDocument(_:))
+		newDocumentButton.setAccessibilityLabel("New Document")
+		newDocumentButton.toolTip = "New Document (⌘N)"
+		settingsButton.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")
+		settingsButton.imagePosition = .imageOnly
+		settingsButton.target = self
+		settingsButton.action = #selector(openSettings(_:))
+		settingsButton.setAccessibilityLabel("Settings")
+		settingsButton.toolTip = "Settings (⌘,)"
+		for button in [newDocumentButton, settingsButton] {
+			button.bezelStyle = .inline
+			button.isBordered = false
+			button.font = .systemFont(ofSize: NSFont.systemFontSize)
+			button.contentTintColor = .secondaryLabelColor
+		}
+		settingsButton.translatesAutoresizingMaskIntoConstraints = false
+		footerView.addSubview(settingsButton)
+		for child in [searchField, newDocumentButton, scrollView, emptyState, footerView] {
+			child.translatesAutoresizingMaskIntoConstraints = false
+			contentView.addSubview(child)
+		}
+		NSLayoutConstraint.activate([
+			searchField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+			searchField.trailingAnchor.constraint(equalTo: newDocumentButton.leadingAnchor, constant: -8),
+			searchField.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+			searchField.heightAnchor.constraint(equalToConstant: 28),
+			scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 12),
+			scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			scrollView.bottomAnchor.constraint(equalTo: footerView.topAnchor),
+			footerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			footerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			footerView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+			footerView.heightAnchor.constraint(equalToConstant: 48),
+			newDocumentButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+			newDocumentButton.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
+			newDocumentButton.widthAnchor.constraint(equalToConstant: 28),
+			newDocumentButton.heightAnchor.constraint(equalToConstant: 28),
+			settingsButton.trailingAnchor.constraint(equalTo: footerView.trailingAnchor, constant: -12),
+			settingsButton.centerYAnchor.constraint(equalTo: footerView.centerYAnchor),
+			settingsButton.widthAnchor.constraint(equalToConstant: 28),
+			settingsButton.heightAnchor.constraint(equalToConstant: 28),
+			emptyState.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 12),
+			emptyState.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -12),
+			emptyState.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+			emptyState.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor)
+		])
+		searchField.nextKeyView = newDocumentButton
+		newDocumentButton.nextKeyView = tableView
+		tableView.nextKeyView = settingsButton
+		settingsButton.nextKeyView = searchField
+	}
+
+	override func viewDidLoad()
+	{
+		super.viewDidLoad()
+		for name in [Self.historyDidChange, DocumentSession.stateDidChange, NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification, NSMenu.didEndTrackingNotification] {
+			observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+				DispatchQueue.main.async { self?.refresh() }
+			})
+		}
+		refresh()
+	}
+
+	deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+	func refresh()
+	{
+		let selectedKey = entries.indices.contains(tableView.selectedRow) ? entries[tableView.selectedRow].key : nil
+		let query = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+		var opened = openDocuments().filter { !$0.isSessionClosed }
+		for draft in draftDocuments() where !draft.isSessionClosed && !opened.contains(where: { $0 === draft }) {
+			opened.append(draft)
+		}
+		let openURLs = Set(opened.compactMap { $0.fileURL?.standardizedFileURL })
+		let visibleDocuments = opened.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) }
+		var seen = Set<URL>()
+		let history = recentURLs().filter { url in
+			let key = url.standardizedFileURL
+			return !openURLs.contains(key) && seen.insert(key).inserted
+		}
+		urls = history.filter { query.isEmpty || $0.lastPathComponent.localizedStandardContains(query) }
+		entries = visibleDocuments.map(Entry.document) + [.recentHeader] + urls.map(Entry.file)
+		tableView.reloadData()
+		let activeKey = activeDocument().map { $0.fileURL?.absoluteString ?? String(describing: ObjectIdentifier($0)) }
+		if let key = activeKey ?? selectedKey, let row = entries.firstIndex(where: { $0.key == key }) {
+			tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+		} else { tableView.deselectAll(nil) }
+		emptyLabel.stringValue = history.isEmpty && opened.isEmpty ? "No Recent Files" : "No Matching Files"
+		emptyState.isHidden = !urls.isEmpty || !visibleDocuments.isEmpty
+	}
+
+	func row(for url: URL) -> Int? {
+		entries.firstIndex {
+			switch $0 {
+			case .file(let value): return value.standardizedFileURL == url.standardizedFileURL
+			case .document(let document): return document.fileURL?.standardizedFileURL == url.standardizedFileURL
+			case .recentHeader: return false
+			}
+		}
+	}
+	func row(for document: Document) -> Int? {
+		entries.firstIndex { if case .document(let value) = $0 { return value === document }; return false }
+	}
+
+	func numberOfRows(in tableView: NSTableView) -> Int { entries.count }
+	func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { if case .recentHeader = entries[row] { return true }; return false }
+	func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { !self.tableView(tableView, isGroupRow: row) }
+	func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { self.tableView(tableView, isGroupRow: row) ? 24 : 26 }
+
+	func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView?
+	{
+		if case .recentHeader = entries[row] { return RecentFilesHeaderRowView() }
+		return nil
+	}
+
+	func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView?
+	{
+		let entry = entries[row]
+		if case .recentHeader = entry {
+			let header = NSTableCellView()
+			let label = NSTextField(labelWithString: "RECENT")
+			label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+			label.textColor = .secondaryLabelColor
+			label.translatesAutoresizingMaskIntoConstraints = false
+			header.addSubview(label)
+			header.textField = label
+			NSLayoutConstraint.activate([label.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: -2), label.centerYAnchor.constraint(equalTo: header.centerYAnchor)])
+			return header
+		}
+		let document: Document?
+		let name: String
+		switch entry {
+		case .document(let value): document = value; name = value.displayName
+		case .file(let url): document = openDocuments().first { $0.fileURL == url }; name = FileManager.default.displayName(atPath: url.path)
+		case .recentHeader: return nil
+		}
+		let cell = RecentFileCellView()
+		let icon = NSImageView()
+		icon.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
+		icon.contentTintColor = .systemBlue
+		let label = NSTextField(labelWithString: name)
+		label.lineBreakMode = .byTruncatingMiddle
+		label.font = .systemFont(ofSize: NSFont.systemFontSize)
+		cell.imageView = icon
+		cell.textField = label
+		cell.toolTip = document?.fileURL?.path ?? name
+		let dirty = NSImageView()
+		dirty.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: "Unsaved changes")
+		dirty.isHidden = document?.isDocumentEdited != true
+		dirty.contentTintColor = .secondaryLabelColor
+		cell.dirtyIndicator = dirty
+		label.setAccessibilityLabel(document?.isDocumentEdited == true ? "\(name), unsaved changes" : name)
+		for child in [icon, label, dirty] {
+			child.translatesAutoresizingMaskIntoConstraints = false
+			cell.addSubview(child)
+		}
+		NSLayoutConstraint.activate([
+			icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+			icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			icon.widthAnchor.constraint(equalToConstant: 16),
+			icon.heightAnchor.constraint(equalToConstant: 16),
+			label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+			label.trailingAnchor.constraint(equalTo: dirty.leadingAnchor, constant: -6),
+			dirty.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
+			dirty.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			dirty.widthAnchor.constraint(equalToConstant: 6),
+			dirty.heightAnchor.constraint(equalToConstant: 6),
+			label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+		])
+		return cell
+	}
+
+	func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool
+	{
+		if commandSelector == #selector(NSResponder.moveDown(_:)), let first = entries.firstIndex(where: { $0.key != nil }) {
+			tableView.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
+			view.window?.makeFirstResponder(tableView)
+			return true
+		}
+		return false
+	}
+
+
+	private enum FileAction: Int {
+		case open, save, saveAs, duplicate, rename, printDocument, showInFinder, copyPath, close
+	}
+
+	func contextMenu(forRow row: Int) -> NSMenu?
+	{
+		guard entries.indices.contains(row) else { return nil }
+		let document: Document?
+		let url: URL?
+		switch entries[row] {
+		case .document(let value): document = value; url = value.fileURL
+		case .file(let value): document = nil; url = value
+		case .recentHeader: return nil
+		}
+		let menu = NSMenu()
+		menu.autoenablesItems = false
+		func add(_ title: String, _ action: FileAction) {
+			let item = NSMenuItem(title: title, action: #selector(performFileAction(_:)), keyEquivalent: "")
+			item.target = self
+			item.tag = action.rawValue
+			if let document = document { item.representedObject = document }
+			else { item.representedObject = url }
+			menu.addItem(item)
+		}
+		if document != nil {
+			add("Save", .save)
+			add("Save As…", .saveAs)
+			add("Duplicate", .duplicate)
+			if url != nil { add("Rename…", .rename) }
+			menu.addItem(.separator())
+			add("Print…", .printDocument)
+		} else {
+			add("Open", .open)
+		}
+		if url != nil {
+			menu.addItem(.separator())
+			add("Show in Finder", .showInFinder)
+			add("Copy Path", .copyPath)
+		}
+		if document != nil {
+			menu.addItem(.separator())
+			add("Close", .close)
+		}
+		return menu
+	}
+
+	@objc private func performFileAction(_ sender: NSMenuItem)
+	{
+		guard let action = FileAction(rawValue: sender.tag) else { return }
+		let document = sender.representedObject as? Document
+		let url = document?.fileURL ?? (sender.representedObject as? URL)
+		switch action {
+		case .open:
+			if let url = url { openURL(url) }
+		case .showInFinder:
+			if let url = url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+		case .copyPath:
+			if let url = url {
+				NSPasteboard.general.clearContents()
+				NSPasteboard.general.setString(url.path, forType: .string)
+			}
+		default:
+			guard let document = document, !document.isSessionClosed else { return }
+			activateDocument(document)
+			switch action {
+			case .save: document.save(sender)
+			case .saveAs: document.saveAs(sender)
+			case .duplicate: document.duplicate(sender)
+			case .rename: document.rename(sender)
+			case .printDocument: document.printDocument(sender)
+			case .close: DocumentSession.shared.requestClose(document)
+			default: break
+			}
+		}
+	}
+
+	@objc func searchChanged(_ sender: Any?) { refresh() }
+	@objc func createDocument(_ sender: Any?) { newDocument() }
+	@objc func openSettings(_ sender: Any?) { showSettings() }
+	@objc private func openDocument(_ sender: Any?) { NSDocumentController.shared.openDocument(sender) }
+
+	@objc func openSelectedFile(_ sender: Any?)
+	{
+		guard entries.indices.contains(tableView.selectedRow) else { return }
+		switch entries[tableView.selectedRow] {
+		case .document(let document): activateDocument(document)
+		case .file(let url): openURL(url)
+		case .recentHeader: break
+		}
+	}
+}
+
+private final class RecentFileCellView: NSTableCellView
+{
+	weak var dirtyIndicator: NSImageView?
+	override var backgroundStyle: NSView.BackgroundStyle
+	{
+		didSet {
+			imageView?.contentTintColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .systemBlue
+			dirtyIndicator?.contentTintColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .secondaryLabelColor
+		}
+	}
+}
+
+private final class RecentFilesHeaderRowView: NSTableRowView
+{
+	override func drawSeparator(in dirtyRect: NSRect) {}
+}
+
+final class FilesTableView: NSTableView
+{
+	var rowMenu: ((Int) -> NSMenu?)?
+
+	override func menu(for event: NSEvent) -> NSMenu?
+	{
+		let row = self.row(at: convert(event.locationInWindow, from: nil))
+		return rowMenu?(row)
+	}
+}
