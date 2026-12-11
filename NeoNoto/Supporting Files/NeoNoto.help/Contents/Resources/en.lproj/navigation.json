@@ -1,0 +1,202 @@
+{
+    "css": "",
+    "framework": "duck-10.0.0",
+    "title": "NeoNoto Help",
+    "build_id": "572a6aae094622ca7342dc9d",
+    "icon": "../SharedGlobalArt/AppIconDefault_NeoNoto.png",
+    "sections": {
+        "documents": {
+            "name": "Create and open documents",
+            "children": [
+                "start-a-document",
+                "open-a-document",
+                "save-a-document",
+                "change-document-encoding",
+                "hear-document-aloud"
+            ]
+        },
+        "appearance": {
+            "name": "Customize editor appearance",
+            "children": [
+                "themes",
+                "editor-prefs",
+                "infobar-prefs"
+            ]
+        },
+        "tools": {
+            "name": "Tools",
+            "children": [
+                "spelling-and-grammar",
+                "find-and-replace",
+                "special-chars"
+            ]
+        }
+    },
+    "birdseed_version": 5,
+    "toc": [
+        "overview",
+        "general-prefs",
+        "documents",
+        "appearance",
+        "tools"
+    ],
+    "locale": "en",
+    "version": "10.12",
+    "enable_tracking": false,
+    "source_schema": "apd-schema",
+    "collect_feedback": false,
+    "platform": "mac",
+    "build_date": "2016.05.04-14:34:28",
+    "landing": "landing",
+    "product": "noto",
+    "urls": {},
+    "copyright": "",
+    "show_previous_next": false,
+    "topics": {
+        "themes": {
+            "name": "Editor themes",
+            "searchName": "Choose themes in NeoNoto",
+            "href": "themes.html"
+        },
+        "custom-themes": {
+            "name": "Custom editor themes",
+            "searchName": "Create, change, import, and export themes in NeoNoto",
+            "href": "custom-themes.html"
+        },
+        "special-chars": {
+            "name": "Insert special characters",
+            "searchName": "Insert special characters in NeoNoto documents",
+            "href": "special-chars.html"
+        },
+        "start-a-document": {
+            "name": "Start a new document",
+            "searchName": "Start new NeoNoto documents",
+            "href": "start-a-document.html"
+        },
+        "find-and-replace": {
+            "name": "Find and replace text",
+            "searchName": "Find and replace text in NeoNoto",
+            "href": "find-and-replace.html"
+        },
+        "save-a-document": {
+            "name": "Save a document",
+            "searchName": "Save NeoNoto documents",
+            "href": "save-a-document.html"
+        },
+        "change-document-encoding": {
+            "name": "Change a document’s encoding",
+            "searchName": "Change the encoding used for a document",
+            "href": "change-document-encoding.html"
+        },
+        "hear-document-aloud": {
+            "name": "Hear a document read aloud",
+            "searchName": "Listen to NeoNoto documents",
+            "href": "hear-document-aloud.html"
+        },
+        "open-a-document": {
+            "name": "Open a document",
+            "searchName": "Open documents in NeoNoto",
+            "href": "open-a-document.html"
+        },
+        "txte4120841e": {
+            "name": "Add tables and lists",
+            "searchName": "Add tables and lists to a NeoNoto document"
+        },
+        "txte5d6611d0": {
+            "name": "Add photos, movies, and files",
+            "searchName": "Add photos, movies, and files in NeoNoto"
+        },
+        "txte52183e41": {
+            "name": "Annotate images",
+            "searchName": "Annotate images with Markup in NeoNoto"
+        },
+        "txted1019": {
+            "name": "If text formatting disappears",
+            "searchName": "If text formatting disappears in NeoNoto"
+        },
+        "txtef5d9dd70": {
+            "name": "Complete partially entered words",
+            "searchName": "Complete partially entered words in NeoNoto"
+        },
+        "txted1026": {
+            "name": "Make documents read-only",
+            "searchName": "Make read-only NeoNoto documents"
+        },
+        "txted1028": {
+            "name": "If characters aren’t displayed correctly",
+            "searchName": "If characters aren’t displayed correctly in NeoNoto"
+        },
+        "txted1063": {
+            "name": "Set new document, open, and save preferences",
+            "searchName": "Set new document, open, and save preferences in NeoNoto"
+        },
+        "overview": {
+            "name": "NeoNoto overview",
+            "href": "overview.html"
+        },
+        "txted0b6cd61": {
+            "name": "Work with HTML documents",
+            "searchName": "Work with HTML documents in NeoNoto"
+        },
+        "editor-prefs": {
+            "name": "Editor options & font",
+            "searchName": "Choose the font family and size used in the editor as well as other options in NeoNoto",
+            "href": "editor-prefs.html"
+        },
+        "landing": {
+            "name": "NeoNoto Help",
+            "href": "landing.html",
+            "categories": [
+                "landing"
+            ]
+        },
+        "general-prefs": {
+            "name": "General options",
+            "searchName": "Change global NeoNoto behaviors",
+            "href": "general-prefs.html"
+        },
+        "infobar-prefs": {
+            "name": "Change Info Bar appearance",
+            "searchName": "Change the appearance of the Info Bar in NeoNoto",
+            "href": "infobar-prefs.html"
+        },
+        "spelling-and-grammar": {
+            "name": "Check spelling and grammar",
+            "searchName": "Check spelling and grammar in NeoNoto",
+            "href": "spelling-and-grammar.html"
+        },
+        "txted11519": {
+            "name": "Jump to locations in documents",
+            "searchName": "Jump to locations in NeoNoto documents"
+        },
+        "txted35481": {
+            "name": "Use vertical text",
+            "searchName": "Use vertical text in NeoNoto"
+        },
+        "txted35741": {
+            "name": "View the RTF directives in RTF files",
+            "searchName": "View the RTF directives in RTF files using NeoNoto"
+        },
+        "txte58c1b39e": {
+            "name": "Change the look of text",
+            "searchName": "Change the look of text in NeoNoto documents"
+        },
+        "txted35745": {
+            "name": "Add clickable links automatically",
+            "searchName": "Add clickable links automatically to NeoNoto documents"
+        },
+        "txted35753": {
+            "name": "Turn on data detectors",
+            "searchName": "Turn on data detectors in NeoNoto"
+        },
+        "txte15912956": {
+            "name": "Use styles",
+            "searchName": "Use styles in NeoNoto documents"
+        },
+        "txted35754": {
+            "name": "Properly space pasted text automatically",
+            "searchName": "Properly space pasted text automatically in NeoNoto"
+        }
+    },
+    "copyright_text": "© 2017 Bruno Philipe. All rights reserved."
+}

@@ -1,18 +1,12 @@
-# Noto
+# NeoNoto
 
 A beautiful and simple plain text editor for macOS written in Swift.
 
----
-
-![Noto Screenshot](http://i.imgur.com/BlqwbV7.png)
-
-## Download
-
-You can download a compiled binary from [Noto's homepage](https://www.brunophilipe.com/software/noto).
+NeoNoto is a rebranded fork of [Noto](https://www.brunophilipe.com/software/noto) by [Bruno Philipe](https://www.brunophilipe.com), modernized to Swift 5, Swift Package Manager, and Sparkle 2. It is licensed under the GNU GPL v3 — see `LICENSE`.
 
 ## Features
 
-Some of the features in Noto include:
+Some of the features in NeoNoto include:
 
 * Customizable color themes.
 * Adjustable tab width.
@@ -30,42 +24,21 @@ Features planned to be implemented:
 
 ## Compiling the Project
 
-To compile Noto you should use a recent Xcode (26 or newer). The project uses Swift Package Manager for its dependencies (Sparkle 2), which Xcode resolves automatically — no `pod install` needed.
+To compile NeoNoto you should use a recent Xcode (26 or newer). The project uses Swift Package Manager for its dependencies (Sparkle 2), which Xcode resolves automatically — no `pod install` needed.
 
 1. Clone the project:<br>`git clone https://github.com/brunophilipe/Noto.git`
-2. Switch to the directory:<br>`cd Noto/`
-3. Launch the project file in Xcode:<br>`open Noto.xcodeproj/ -a Xcode`
-4. Select the **Noto** scheme and compile using <span title="Command + R">⌘R</span>
+2. Switch to the directory:<br>`cd NeoNoto/`
+3. Launch the project file in Xcode:<br>`open NeoNoto.xcodeproj/ -a Xcode`
+4. Select the **NeoNoto** scheme and compile using <span title="Command + R">⌘R</span>
 
 ### Notes for forks and local builds
 
 * The project builds with ad-hoc code signing, so it compiles without a developer team. The original author's iCloud entitlements were removed for this reason — set up your own signing/capabilities in Xcode if you want to distribute a build.
-* The **Noto (AppStore)** scheme builds the App Store variant (sandboxed, no Sparkle updater).
-* The update feed in `Info.plist` (`SUFeedURL`) still points to the original author's appcast and lacks an EdDSA public key (`SUPublicEDKey`), which Sparkle 2 requires. Configure both before distributing signed updates.
+* The **NeoNoto (AppStore)** scheme builds the App Store variant (sandboxed, no Sparkle updater).
+* The `SUFeedURL` key was removed as part of the rebrand: before distributing signed updates you need your own appcast plus an EdDSA public key (`SUPublicEDKey`), which Sparkle 2 requires.
+* Custom themes are stored in `~/Library/Application Support/NeoNoto/Themes/` (previously `Noto/Themes/` — copy that folder over if you have themes from the old app).
 
 ## Under Development
 
-Noto is still under (slow but steady) development. The first release contains just the basic features but I plan to add many more in the future.
+This fork is maintained separately from the original Noto project.
 
-## More Screenshots
-
-![Screenshot showing multiple themes, and the theme settings window](http://i.imgur.com/SXh8o7n.png)
-
-## License
-
-```
-Copyright © 2017 Bruno Philipe. All rights reserved.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <http://www.gnu.org/licenses/>.
-```
