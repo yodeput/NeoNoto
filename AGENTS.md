@@ -23,15 +23,18 @@ The single-window UI is being developed in the working tree. Verify implementati
 | Area | Location | Responsibility |
 | --- | --- | --- |
 | Application entry | `NeoNoto/Application/AppDelegate.swift` | Launch/reopen behavior, preferences, About, app actions |
-| Document model | `NeoNoto/Document/Document.swift` | File contents, encoding, saves, undo and file watching |
-| Open-document session | `NeoNoto/Document/DocumentSession.swift` | Independent documents, active editor and draft lifecycle |
-| Main window | `NeoNoto/Document/WelcomeWindowController.swift` | Document-less shell, split view and native toolbar |
-| Editor integration | `NeoNoto/Document/DocumentWindow.swift` | Editor controller/window actions, themes, metrics and HUD |
-| Sidebar | `NeoNoto/Document/RecentFilesSidebarController.swift` | Draft/recent rows, search, New Document and Settings |
-| Text rendering | `NeoNoto/Views`, `NeoNoto/Misc` | Editor, ruler, custom layout manager and text storage |
-| View controllers | `NeoNoto/View Controllers` | Info bars, preferences and printing |
-| Resources | `NeoNoto/Base.lproj`, `NeoNoto/Supporting Files` | XIBs, plists, entitlements, help and acknowledgements |
-| Tests | `Unit Tests` | XCTest rendering, lifecycle and indentation coverage |
+| Document model | `NeoNoto/Documents/Document.swift` | File contents, encoding, saves, undo and file watching |
+| Open-document session | `NeoNoto/Documents/DocumentSession.swift` | Independent documents, active editor and draft lifecycle |
+| Main window | `NeoNoto/Workspace/WorkspaceWindowController.swift` | Document-less shell, split view and native toolbar |
+| Editor integration | `NeoNoto/Editor/EditorViewController.swift` | Editor actions, themes, metrics and HUD |
+| Window actions | `NeoNoto/Workspace/WorkspaceWindow.swift` | Native window and active-document action forwarding |
+| Toolbar | `NeoNoto/Workspace/Toolbar` | Native toolbar items, customization and validation |
+| Shell and panel | `NeoNoto/Workspace/Layout` | Shared translucent background and inset editor panel |
+| Sidebar | `NeoNoto/Workspace/Sidebar/FilesSidebarController.swift` | Draft/recent rows, search, New Document and Settings |
+| Text rendering | `NeoNoto/Editor/Views`, `NeoNoto/Editor/TextSystem` | Editor, ruler, custom layout manager and text storage |
+| View controllers | `NeoNoto/Editor/InfoBar`, `NeoNoto/Preferences`, `NeoNoto/Printing` | Info bars, preferences and printing |
+| Resources | `NeoNoto/Resources`, localized XIBs beside their controllers | XIBs, plists, entitlements, help and acknowledgements |
+| Tests | `Unit Tests` | Separate XCTest suites for rendering, document sessions, workspace layout and indentation |
 | Distribution | `.github/workflows`, `scripts/generate-cask.sh` | CI, DMGs, Sparkle appcast and Homebrew cask generation |
 
 ## Document workflow contract

@@ -33,7 +33,7 @@ let kNeoNotoErrorDomain = "com.neonoto.NeoNoto"
 class AppDelegate: NSObject, NSApplicationDelegate
 {
 	fileprivate let preferencesController = CCNPreferencesWindowController()
-	private(set) var welcomeWindowController: WelcomeWindowController?
+	private(set) var workspaceWindowController: WorkspaceWindowController?
 	fileprivate let aboutWindowController = TRexAboutWindowController(windowNibName: "PFAboutWindow")
 	#if SPARKLE
 	private let updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
@@ -78,6 +78,26 @@ class AppDelegate: NSObject, NSApplicationDelegate
 
 	// App Delegate
 	
+	func applicationWillFinishLaunching(_ notification: Notification)
+	{
+		guard NSClassFromString("XCTestCase") == nil,
+			ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+		do { try DocumentSession.shared.startRecovery(using: DraftStore.applicationStore()) }
+		catch { NSApp.presentError(error) }
+	}
+
+	func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply
+	{
+		let session = DocumentSession.shared
+		if !session.isRecoveryEnabled && session.documents.contains(where: { $0.fileURL == nil || $0.isDocumentEdited }) {
+			NSApp.presentError(NSError(domain: kNeoNotoErrorDomain, code: 2100,
+				userInfo: [NSLocalizedDescriptionKey: "Local draft storage is unavailable. Save your documents before quitting."]))
+			return .terminateCancel
+		}
+		do { try session.flushRecovery(); return .terminateNow }
+		catch { NSApp.presentError(error); return .terminateCancel }
+	}
+
 	func applicationDidFinishLaunching(_ aNotification: Notification)
 	{
 		// Insert code here to initialize your application
@@ -87,7 +107,7 @@ class AppDelegate: NSObject, NSApplicationDelegate
 		updateInfoBarModeMenuItems()
 
 		Preferences.instance.addObserver(self, forKeyPath: "infoBarMode", options: .new, context: nil)
-		if DocumentSession.shared.activeDocument == nil { showWelcomeWindow() }
+		if DocumentSession.shared.activeDocument == nil { showWorkspaceWindow() }
 	}
 
 	func applicationWillTerminate(_ aNotification: Notification)
@@ -109,22 +129,22 @@ class AppDelegate: NSObject, NSApplicationDelegate
 
 	func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool
 	{
-		showWelcomeWindow()
+		showWorkspaceWindow()
 		return false
 	}
 
 	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
 	{
 		if !flag {
-			showWelcomeWindow()
+			showWorkspaceWindow()
 			return false
 		}
 		return true
 	}
 
-	private func showWelcomeWindow()
+	private func showWorkspaceWindow()
 	{
-		if welcomeWindowController == nil { welcomeWindowController = DocumentSession.shared.windowController }
+		if workspaceWindowController == nil { workspaceWindowController = DocumentSession.shared.windowController }
 		DocumentSession.shared.showWindow()
 	}
 

@@ -35,8 +35,8 @@ internal extension InfoBar
 {
 	func makeCopyContextMenuForView(_ view: NSView) -> NSMenu
 	{
-		let menuItem = NSMenuItem(title: "Copy", action: #selector(DocumentWindow.copyDocumentStatToPasteboard(_:)), keyEquivalent: "")
-		menuItem.target = (view.window as? DocumentWindow)
+		let menuItem = NSMenuItem(title: "Copy", action: #selector(WorkspaceWindow.copyDocumentStatToPasteboard(_:)), keyEquivalent: "")
+		menuItem.target = (view.window as? WorkspaceWindow)
 		menuItem.tag = view.tag
 
 		let menu = NSMenu()

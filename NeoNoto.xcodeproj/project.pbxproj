@@ -3,20 +3,16 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 46;
+	objectVersion = 60;
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A20000000000000000000008 /* DocumentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007; };
-		A20000000000000000000009 /* DocumentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007; };
-		A20000000000000000000005 /* WelcomeWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004; };
-		A20000000000000000000006 /* WelcomeWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004; };
-		A20000000000000000000002 /* RecentFilesSidebarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001; };
-		A20000000000000000000003 /* RecentFilesSidebarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001; };
+		0579DE2DDE98699442224766 /* DraftRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C4992AFDFB36157061FFB07 /* DraftRecord.swift */; };
+		0593A63F7AF5B43379A2BE2B /* TranslucentWindowShellController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C01A186F9B14E84E0F4E710 /* TranslucentWindowShellController.swift */; };
 		15040AE41FEB2B0900769778 /* String+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1558E6F01ECFAF1000468F86 /* String+Additions.swift */; };
 		150ADD591F356ABE00B147E4 /* MetricsTextStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150ADD581F356ABE00B147E4 /* MetricsTextStorage.swift */; };
 		150ADD5A1F356ABE00B147E4 /* MetricsTextStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150ADD581F356ABE00B147E4 /* MetricsTextStorage.swift */; };
-		150CFAC11E2A83CF000B69E5 /* Document.xib in Resources */ = {isa = PBXBuildFile; fileRef = 150CFABF1E2A83CF000B69E5 /* Document.xib */; };
+		150CFAC11E2A83CF000B69E5 /* Editor.xib in Resources */ = {isa = PBXBuildFile; fileRef = 150CFABF1E2A83CF000B69E5 /* Editor.xib */; };
 		150CFAC31E2A83CF000B69E5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 150CFAC21E2A83CF000B69E5 /* Assets.xcassets */; };
 		150CFAC61E2A83CF000B69E5 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 150CFAC41E2A83CF000B69E5 /* MainMenu.xib */; };
 		151CCF2C1F6DD8F4002D006D /* ModifiableIndentationTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98CC1E8748DF00E3B7B3 /* ModifiableIndentationTest.swift */; };
@@ -43,7 +39,7 @@
 		158767991E84A7D0006ED5F0 /* GeneralPreferencesController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 158767971E84A7D0006ED5F0 /* GeneralPreferencesController.xib */; };
 		15933C7A1E5B922900AFF625 /* Document.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15933C791E5B922900AFF625 /* Document.swift */; };
 		15933C7D1E5B924A00AFF625 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15933C7C1E5B924A00AFF625 /* AppDelegate.swift */; };
-		15933C811E5BBC8000AFF625 /* DocumentWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15933C801E5BBC8000AFF625 /* DocumentWindow.swift */; };
+		15933C811E5BBC8000AFF625 /* EditorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15933C801E5BBC8000AFF625 /* EditorViewController.swift */; };
 		15A0FB711ED0C46500B1DD8C /* BackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15276E611E5BCD120032EDE4 /* BackgroundView.swift */; };
 		15A0FB721ED0C46500B1DD8C /* NSLayoutConstraint+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 153EE9431E77708B00A1F080 /* NSLayoutConstraint+Additions.swift */; };
 		15A0FB741ED0C46500B1DD8C /* GeneralPreferencesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 158767961E84A7D0006ED5F0 /* GeneralPreferencesController.swift */; };
@@ -56,7 +52,7 @@
 		15A0FB7D1ED0C46500B1DD8C /* NSTextView+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1558E6EF1ECFAF1000468F86 /* NSTextView+Additions.swift */; };
 		15A0FB7E1ED0C46500B1DD8C /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15276E5E1E5BBEEF0032EDE4 /* Preferences.swift */; };
 		15A0FB7F1ED0C46500B1DD8C /* LineNumbersRulerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15CA3FC01E5CEAD2008ACD8D /* LineNumbersRulerView.swift */; };
-		15A0FB801ED0C46500B1DD8C /* DocumentWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15933C801E5BBC8000AFF625 /* DocumentWindow.swift */; };
+		15A0FB801ED0C46500B1DD8C /* EditorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15933C801E5BBC8000AFF625 /* EditorViewController.swift */; };
 		15A0FB821ED0C46500B1DD8C /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A61EF7B8EEA3C294945D1 /* FileWatcher.swift */; };
 		15A0FB831ED0C46500B1DD8C /* Bool+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1558E6ED1ECFAF1000468F86 /* Bool+Additions.swift */; };
 		15A0FB841ED0C46500B1DD8C /* EncodingTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A660DE21A76CAA3B31D9F /* EncodingTool.swift */; };
@@ -73,7 +69,7 @@
 		15A0FB8F1ED0C46500B1DD8C /* ManagedToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A6ABA84B96CC7FB64EA7D /* ManagedToolbar.swift */; };
 		15A0FB931ED0C46500B1DD8C /* GeneralPreferencesController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 158767971E84A7D0006ED5F0 /* GeneralPreferencesController.xib */; };
 		15A0FB941ED0C46500B1DD8C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 150CFAC21E2A83CF000B69E5 /* Assets.xcassets */; };
-		15A0FB951ED0C46500B1DD8C /* Document.xib in Resources */ = {isa = PBXBuildFile; fileRef = 150CFABF1E2A83CF000B69E5 /* Document.xib */; };
+		15A0FB951ED0C46500B1DD8C /* Editor.xib in Resources */ = {isa = PBXBuildFile; fileRef = 150CFABF1E2A83CF000B69E5 /* Editor.xib */; };
 		15A0FB961ED0C46500B1DD8C /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 150CFAC41E2A83CF000B69E5 /* MainMenu.xib */; };
 		15A0FB971ED0C46500B1DD8C /* HUDInfoBarController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 3D7A638789623CBC1BE9B95A /* HUDInfoBarController.xib */; };
 		15A0FB981ED0C46500B1DD8C /* StatusInfoBarController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 3D7A61ED717C8F5AEEB632B7 /* StatusInfoBarController.xib */; };
@@ -87,9 +83,13 @@
 		15CA3FC11E5CEAD2008ACD8D /* LineNumbersRulerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15CA3FC01E5CEAD2008ACD8D /* LineNumbersRulerView.swift */; };
 		15DA4EC01ED4D10C00782994 /* AssignIf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DA4EBF1ED4D10C00782994 /* AssignIf.swift */; };
 		15DB0BE91E64FD9B00170795 /* EditorTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DB0BE81E64FD9B00170795 /* EditorTheme.swift */; };
-		15DC98C31E8747F100E3B7B3 /* Unit_Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98C21E8747F100E3B7B3 /* Unit_Tests.swift */; };
+		15DC98C31E8747F100E3B7B3 /* EditorRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98C21E8747F100E3B7B3 /* EditorRenderingTests.swift */; };
 		15DC98CB1E87482500E3B7B3 /* NSTextStorage+Indentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */; };
 		15DC98CE1E874AC400E3B7B3 /* NSTextStorage+Indentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */; };
+		168047AC6978708C5BBF6C49 /* ShellSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E7D278722B981814447638F /* ShellSplitView.swift */; };
+		20C583E58CF56E3FC798A63E /* WorkspaceToolbarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45CC16B5841DCAC8D662862D /* WorkspaceToolbarController.swift */; };
+		2FA8669787CBEC9998AF9F79 /* WorkspaceToolbarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45CC16B5841DCAC8D662862D /* WorkspaceToolbarController.swift */; };
+		32EDDC9CA241AF4FAC206BF1 /* CGRect+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E49B5B90386C73B122D12F7 /* CGRect+Additions.swift */; };
 		3D7A6029CD140902D1595651 /* PrintAccessoryViewController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 3D7A6E4F599223E8955B91C5 /* PrintAccessoryViewController.xib */; };
 		3D7A60593288B574BD1DE5EB /* PreferencesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A645CBC040EE9A65603C9 /* PreferencesController.swift */; };
 		3D7A61381C3826217EAF3065 /* ThemePreferencesController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 3D7A63833C2D839F46D6BD18 /* ThemePreferencesController.xib */; };
@@ -105,6 +105,17 @@
 		3D7A6C4EB25C0DC9A582723E /* InfoBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A6F92D0C4987B8C44A013 /* InfoBar.swift */; };
 		3D7A6E8F9C2D3062F8D75744 /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7A61EF7B8EEA3C294945D1 /* FileWatcher.swift */; };
 		3D7A6FA7E4CC93640224D624 /* StatusInfoBarController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 3D7A61ED717C8F5AEEB632B7 /* StatusInfoBarController.xib */; };
+		42EF85311C5C0F099943C447 /* WorkspaceWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF9D79113678426EAAD7FD7 /* WorkspaceWindow.swift */; };
+		54C0101ACE494F4EB25DBD85 /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 096D68EE3FC371F173D23227 /* DraftStore.swift */; };
+		599CC93F42F3673C030C090A /* SessionDocumentController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7431D76335BCA5482731E571 /* SessionDocumentController.swift */; };
+		67C7E1E7850441E2108D8E6A /* WorkspaceWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF9D79113678426EAAD7FD7 /* WorkspaceWindow.swift */; };
+		7A7B5B630BBF33F6B0EEDB4F /* EditorPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47B209A350B367BF8A18F238 /* EditorPanelController.swift */; };
+		7FAB0016FC3D581CFAF3D38D /* TranslucentWindowShellController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C01A186F9B14E84E0F4E710 /* TranslucentWindowShellController.swift */; };
+		826BEC745687463278F61137 /* SessionDocumentController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7431D76335BCA5482731E571 /* SessionDocumentController.swift */; };
+		87F935CE77773FC12044889F /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 096D68EE3FC371F173D23227 /* DraftStore.swift */; };
+		8BFB07D20D73C5CBDB0B1F1D /* FileRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F4320352FE07D46B8CB131 /* FileRowView.swift */; };
+		94B67F7E6F4DFD418DC35E13 /* FileRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F4320352FE07D46B8CB131 /* FileRowView.swift */; };
+		9EE6F5721746645088E7D7A9 /* DraftRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C4992AFDFB36157061FFB07 /* DraftRecord.swift */; };
 		A10000000000000000000005 /* CCNPreferencesWindowController in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000003 /* CCNPreferencesWindowController */; };
 		A10000000000000000000006 /* CCNPreferencesWindowController in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000003 /* CCNPreferencesWindowController */; };
 		A10000000000000000000007 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000004 /* Sparkle */; };
@@ -114,6 +125,20 @@
 		A1000000000000000000000D /* PFAboutWindow.xib in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* PFAboutWindow.xib */; };
 		A1000000000000000000000F /* acknowledgements.html in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* acknowledgements.html */; };
 		A10000000000000000000010 /* acknowledgements.html in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* acknowledgements.html */; };
+		A20000000000000000000002 /* FilesSidebarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* FilesSidebarController.swift */; };
+		A20000000000000000000003 /* FilesSidebarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* FilesSidebarController.swift */; };
+		A20000000000000000000005 /* WorkspaceWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* WorkspaceWindowController.swift */; };
+		A20000000000000000000006 /* WorkspaceWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* WorkspaceWindowController.swift */; };
+		A20000000000000000000008 /* DocumentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* DocumentSession.swift */; };
+		A20000000000000000000009 /* DocumentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* DocumentSession.swift */; };
+		B69AB216E3285FBBF57B33FD /* CGRect+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E49B5B90386C73B122D12F7 /* CGRect+Additions.swift */; };
+		BA3F4E7753133D91804DC44D /* DocumentSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1586DF014298530603E2D7 /* DocumentSessionTests.swift */; };
+		C16443E65DECC9AD5CC20443 /* WindowShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4F8600DEE7475773491727 /* WindowShellView.swift */; };
+		D45FF03C0737377D6963DD46 /* WindowShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4F8600DEE7475773491727 /* WindowShellView.swift */; };
+		D70AC6B480EDCE19B20ED4EF /* DraftPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C31D6E8B7818CE0C7E7E0D /* DraftPersistenceTests.swift */; };
+		E3E5CB48A28A14FE86814DEE /* WorkspaceLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2044E32AB8DE142581666D95 /* WorkspaceLayoutTests.swift */; };
+		F5A4C869EE6B74785DA3365F /* ShellSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E7D278722B981814447638F /* ShellSplitView.swift */; };
+		F61B770AEA368EE3F5414AB6 /* EditorPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47B209A350B367BF8A18F238 /* EditorPanelController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -127,69 +152,83 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		A20000000000000000000007 /* DocumentSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Document/DocumentSession.swift; sourceTree = "<group>"; };
-		A20000000000000000000004 /* WelcomeWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Document/WelcomeWindowController.swift; sourceTree = "<group>"; };
-		A20000000000000000000001 /* RecentFilesSidebarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Document/RecentFilesSidebarController.swift; sourceTree = "<group>"; };
+		07C31D6E8B7818CE0C7E7E0D /* DraftPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftPersistenceTests.swift; sourceTree = "<group>"; };
+		096D68EE3FC371F173D23227 /* DraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftStore.swift; sourceTree = "<group>"; };
+		0D4F8600DEE7475773491727 /* WindowShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowShellView.swift; sourceTree = "<group>"; };
 		150ADD581F356ABE00B147E4 /* MetricsTextStorage.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MetricsTextStorage.swift; sourceTree = "<group>"; };
 		150CFAB81E2A83CF000B69E5 /* NeoNoto.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeoNoto.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		150CFAC01E2A83CF000B69E5 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/Document.xib; sourceTree = "<group>"; };
+		150CFAC01E2A83CF000B69E5 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/Editor.xib; sourceTree = "<group>"; };
 		150CFAC21E2A83CF000B69E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		150CFAC51E2A83CF000B69E5 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		15260C3B1EE0EE5300A91CE6 /* Info-AppStore.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-AppStore.plist"; sourceTree = "<group>"; };
 		15260C3C1EE0EE5300A91CE6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		15260C3D1EE0EE5300A91CE6 /* NeoNoto-AppStore.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "NeoNoto-AppStore.entitlements"; sourceTree = "<group>"; };
 		15260C3E1EE0EE5300A91CE6 /* NeoNoto.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NeoNoto.entitlements; sourceTree = "<group>"; };
-		15276E5E1E5BBEEF0032EDE4 /* Preferences.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = Preferences.swift; path = Application/Preferences.swift; sourceTree = "<group>"; };
-		15276E611E5BCD120032EDE4 /* BackgroundView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = BackgroundView.swift; path = Views/BackgroundView.swift; sourceTree = "<group>"; };
-		15276E661E5CD5380032EDE4 /* NSColor+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = "NSColor+Additions.swift"; path = "Extensions/NSColor+Additions.swift"; sourceTree = "<group>"; };
-		153E276B1F15650300CD473C /* WindowDragHandleView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = WindowDragHandleView.swift; path = Views/WindowDragHandleView.swift; sourceTree = "<group>"; };
-		153EE9431E77708B00A1F080 /* NSLayoutConstraint+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = "NSLayoutConstraint+Additions.swift"; path = "Extensions/NSLayoutConstraint+Additions.swift"; sourceTree = "<group>"; };
+		15276E5E1E5BBEEF0032EDE4 /* Preferences.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
+		15276E611E5BCD120032EDE4 /* BackgroundView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackgroundView.swift; sourceTree = "<group>"; };
+		15276E661E5CD5380032EDE4 /* NSColor+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "NSColor+Additions.swift"; sourceTree = "<group>"; };
+		153E276B1F15650300CD473C /* WindowDragHandleView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowDragHandleView.swift; sourceTree = "<group>"; };
+		153EE9431E77708B00A1F080 /* NSLayoutConstraint+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "NSLayoutConstraint+Additions.swift"; sourceTree = "<group>"; };
 		154148B91F253E42000D6383 /* Temporizer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Temporizer.swift; sourceTree = "<group>"; };
-		1558E6ED1ECFAF1000468F86 /* Bool+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = "Bool+Additions.swift"; path = "Extensions/Bool+Additions.swift"; sourceTree = "<group>"; };
-		1558E6EE1ECFAF1000468F86 /* NSMenuItem+EditorTheme.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = "NSMenuItem+EditorTheme.swift"; path = "Extensions/NSMenuItem+EditorTheme.swift"; sourceTree = "<group>"; };
-		1558E6EF1ECFAF1000468F86 /* NSTextView+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = "NSTextView+Additions.swift"; path = "Extensions/NSTextView+Additions.swift"; sourceTree = "<group>"; };
-		1558E6F01ECFAF1000468F86 /* String+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = "String+Additions.swift"; path = "Extensions/String+Additions.swift"; sourceTree = "<group>"; };
+		1558E6ED1ECFAF1000468F86 /* Bool+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "Bool+Additions.swift"; sourceTree = "<group>"; };
+		1558E6EE1ECFAF1000468F86 /* NSMenuItem+EditorTheme.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "NSMenuItem+EditorTheme.swift"; sourceTree = "<group>"; };
+		1558E6EF1ECFAF1000468F86 /* NSTextView+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "NSTextView+Additions.swift"; sourceTree = "<group>"; };
+		1558E6F01ECFAF1000468F86 /* String+Additions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "String+Additions.swift"; sourceTree = "<group>"; };
 		157FD88D1F8FC00E007FDE7F /* NeoNoto.help */ = {isa = PBXFileReference; lastKnownFileType = folder; path = NeoNoto.help; sourceTree = "<group>"; };
 		1582F9411FEB02E000FE69A9 /* ConcreteTextStorage.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ConcreteTextStorage.h; sourceTree = "<group>"; };
 		1582F9421FEB02E000FE69A9 /* ConcreteTextStorage.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ConcreteTextStorage.m; sourceTree = "<group>"; };
-		158767961E84A7D0006ED5F0 /* GeneralPreferencesController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = GeneralPreferencesController.swift; path = "View Controllers/Preferences/GeneralPreferencesController.swift"; sourceTree = "<group>"; };
-		158767971E84A7D0006ED5F0 /* GeneralPreferencesController.xib */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.xib; name = GeneralPreferencesController.xib; path = "View Controllers/Preferences/GeneralPreferencesController.xib"; sourceTree = "<group>"; };
-		15933C791E5B922900AFF625 /* Document.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = Document.swift; path = Document/Document.swift; sourceTree = "<group>"; };
-		15933C7C1E5B924A00AFF625 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = Application/AppDelegate.swift; sourceTree = "<group>"; };
-		15933C801E5BBC8000AFF625 /* DocumentWindow.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = DocumentWindow.swift; path = Document/DocumentWindow.swift; sourceTree = "<group>"; };
+		158767961E84A7D0006ED5F0 /* GeneralPreferencesController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneralPreferencesController.swift; sourceTree = "<group>"; };
+		158767971E84A7D0006ED5F0 /* GeneralPreferencesController.xib */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.xib; path = GeneralPreferencesController.xib; sourceTree = "<group>"; };
+		15933C791E5B922900AFF625 /* Document.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Document.swift; sourceTree = "<group>"; };
+		15933C7C1E5B924A00AFF625 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		15933C801E5BBC8000AFF625 /* EditorViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EditorViewController.swift; sourceTree = "<group>"; };
 		15A0FBA31ED0C46500B1DD8C /* NeoNoto.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeoNoto.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		15AB8CD61F5362F0007CB05A /* EditorLayoutManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = EditorLayoutManager.h; sourceTree = "<group>"; };
 		15AB8CD71F5362F0007CB05A /* EditorLayoutManager.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = EditorLayoutManager.m; sourceTree = "<group>"; };
 		15AB8CDB1F536323007CB05A /* NeoNoto-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "NeoNoto-Bridging-Header.h"; sourceTree = "<group>"; };
-		15CA3FBE1E5CE9FC008ACD8D /* EditorView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = EditorView.swift; path = Views/EditorView.swift; sourceTree = "<group>"; };
-		15CA3FC01E5CEAD2008ACD8D /* LineNumbersRulerView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = LineNumbersRulerView.swift; path = Views/LineNumbersRulerView.swift; sourceTree = "<group>"; };
+		15CA3FBE1E5CE9FC008ACD8D /* EditorView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EditorView.swift; sourceTree = "<group>"; };
+		15CA3FC01E5CEAD2008ACD8D /* LineNumbersRulerView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LineNumbersRulerView.swift; sourceTree = "<group>"; };
 		15DA4EBF1ED4D10C00782994 /* AssignIf.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssignIf.swift; sourceTree = "<group>"; };
-		15DB0BE81E64FD9B00170795 /* EditorTheme.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = EditorTheme.swift; path = Application/EditorTheme.swift; sourceTree = "<group>"; };
+		15DB0BE81E64FD9B00170795 /* EditorTheme.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EditorTheme.swift; sourceTree = "<group>"; };
 		15DC98C01E8747F100E3B7B3 /* Unit Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Unit Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		15DC98C21E8747F100E3B7B3 /* Unit_Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Unit_Tests.swift; sourceTree = "<group>"; };
+		15DC98C21E8747F100E3B7B3 /* EditorRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorRenderingTests.swift; sourceTree = "<group>"; };
 		15DC98C41E8747F100E3B7B3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = "NSTextStorage+Indentation.swift"; path = "Extensions/NSTextStorage+Indentation.swift"; sourceTree = "<group>"; };
+		15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "NSTextStorage+Indentation.swift"; sourceTree = "<group>"; };
 		15DC98CC1E8748DF00E3B7B3 /* ModifiableIndentationTest.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ModifiableIndentationTest.swift; sourceTree = "<group>"; };
-		3D7A61399A1E660FC68C7C1F /* PrintingView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = PrintingView.swift; path = "View Controllers/Printing/PrintingView.swift"; sourceTree = "<group>"; };
+		1C4992AFDFB36157061FFB07 /* DraftRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftRecord.swift; sourceTree = "<group>"; };
+		2044E32AB8DE142581666D95 /* WorkspaceLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceLayoutTests.swift; sourceTree = "<group>"; };
+		3D7A61399A1E660FC68C7C1F /* PrintingView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PrintingView.swift; sourceTree = "<group>"; };
 		3D7A61ED717C8F5AEEB632B7 /* StatusInfoBarController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = StatusInfoBarController.xib; sourceTree = "<group>"; };
 		3D7A61EF7B8EEA3C294945D1 /* FileWatcher.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FileWatcher.swift; sourceTree = "<group>"; };
-		3D7A63833C2D839F46D6BD18 /* ThemePreferencesController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = ThemePreferencesController.xib; path = "View Controllers/Preferences/ThemePreferencesController.xib"; sourceTree = "<group>"; };
+		3D7A63833C2D839F46D6BD18 /* ThemePreferencesController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = ThemePreferencesController.xib; sourceTree = "<group>"; };
 		3D7A638789623CBC1BE9B95A /* HUDInfoBarController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = HUDInfoBarController.xib; sourceTree = "<group>"; };
-		3D7A645CBC040EE9A65603C9 /* PreferencesController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = PreferencesController.swift; path = "View Controllers/Preferences/PreferencesController.swift"; sourceTree = "<group>"; };
-		3D7A64F2C7AB0151AEF2DF3D /* EditorPreferencesViewController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = EditorPreferencesViewController.xib; path = "View Controllers/Preferences/EditorPreferencesViewController.xib"; sourceTree = "<group>"; };
+		3D7A645CBC040EE9A65603C9 /* PreferencesController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PreferencesController.swift; sourceTree = "<group>"; };
+		3D7A64F2C7AB0151AEF2DF3D /* EditorPreferencesViewController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = EditorPreferencesViewController.xib; sourceTree = "<group>"; };
 		3D7A660DE21A76CAA3B31D9F /* EncodingTool.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EncodingTool.swift; sourceTree = "<group>"; };
-		3D7A684A13D7D7E3BFCE1148 /* ThemePreferencesController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = ThemePreferencesController.swift; path = "View Controllers/Preferences/ThemePreferencesController.swift"; sourceTree = "<group>"; };
-		3D7A689396F765AAA86ED282 /* PrintAccessoryViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = PrintAccessoryViewController.swift; path = "View Controllers/Printing/PrintAccessoryViewController.swift"; sourceTree = "<group>"; };
+		3D7A684A13D7D7E3BFCE1148 /* ThemePreferencesController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ThemePreferencesController.swift; sourceTree = "<group>"; };
+		3D7A689396F765AAA86ED282 /* PrintAccessoryViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PrintAccessoryViewController.swift; sourceTree = "<group>"; };
 		3D7A6ABA84B96CC7FB64EA7D /* ManagedToolbar.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ManagedToolbar.swift; sourceTree = "<group>"; };
 		3D7A6B3CA5E761B947CD620F /* HUDInfoBarController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HUDInfoBarController.swift; sourceTree = "<group>"; };
-		3D7A6BB95A3C842BF1266BC2 /* EditorPreferencesViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = EditorPreferencesViewController.swift; path = "View Controllers/Preferences/EditorPreferencesViewController.swift"; sourceTree = "<group>"; };
-		3D7A6E4F599223E8955B91C5 /* PrintAccessoryViewController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = PrintAccessoryViewController.xib; path = "View Controllers/Printing/PrintAccessoryViewController.xib"; sourceTree = "<group>"; };
+		3D7A6BB95A3C842BF1266BC2 /* EditorPreferencesViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EditorPreferencesViewController.swift; sourceTree = "<group>"; };
+		3D7A6E4F599223E8955B91C5 /* PrintAccessoryViewController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = PrintAccessoryViewController.xib; sourceTree = "<group>"; };
 		3D7A6F35748E970A69239B54 /* StatusInfoBarController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StatusInfoBarController.swift; sourceTree = "<group>"; };
 		3D7A6F92D0C4987B8C44A013 /* InfoBar.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InfoBar.swift; sourceTree = "<group>"; };
+		45CC16B5841DCAC8D662862D /* WorkspaceToolbarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceToolbarController.swift; sourceTree = "<group>"; };
+		47B209A350B367BF8A18F238 /* EditorPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorPanelController.swift; sourceTree = "<group>"; };
+		4E49B5B90386C73B122D12F7 /* CGRect+Additions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CGRect+Additions.swift"; sourceTree = "<group>"; };
+		5C01A186F9B14E84E0F4E710 /* TranslucentWindowShellController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslucentWindowShellController.swift; sourceTree = "<group>"; };
+		7431D76335BCA5482731E571 /* SessionDocumentController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDocumentController.swift; sourceTree = "<group>"; };
+		8E1586DF014298530603E2D7 /* DocumentSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentSessionTests.swift; sourceTree = "<group>"; };
+		8E7D278722B981814447638F /* ShellSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellSplitView.swift; sourceTree = "<group>"; };
 		A10000000000000000000008 /* TRexAboutWindowController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TRexAboutWindowController.swift; sourceTree = "<group>"; };
 		A1000000000000000000000B /* PFAboutWindow.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = PFAboutWindow.xib; sourceTree = "<group>"; };
-		A10000000000000000000012 /* LICENSE-TRexAboutWindowController.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSE-TRexAboutWindowController.txt"; sourceTree = "<group>"; };
 		A1000000000000000000000E /* acknowledgements.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = acknowledgements.html; sourceTree = "<group>"; };
+		A10000000000000000000012 /* LICENSE-TRexAboutWindowController.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSE-TRexAboutWindowController.txt"; sourceTree = "<group>"; };
+		A1F4320352FE07D46B8CB131 /* FileRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileRowView.swift; sourceTree = "<group>"; };
+		A20000000000000000000001 /* FilesSidebarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesSidebarController.swift; sourceTree = "<group>"; };
+		A20000000000000000000004 /* WorkspaceWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceWindowController.swift; sourceTree = "<group>"; };
+		A20000000000000000000007 /* DocumentSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentSession.swift; sourceTree = "<group>"; };
+		CCF9D79113678426EAAD7FD7 /* WorkspaceWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceWindow.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -243,90 +282,182 @@
 		150CFABA1E2A83CF000B69E5 /* NeoNoto */ = {
 			isa = PBXGroup;
 			children = (
+				956DD8A5BA806CA4A0FE8920 /* Application */,
+				4DA6D72329383F8315EE981A /* Documents */,
+				3E30F45288BCA22146AAE585 /* Editor */,
+				B7D3173C3A2271510B28CC37 /* Extensions */,
+				5582A782FB6CB29FC17CA81F /* Preferences */,
+				2B698DE1108E1A35670D3320 /* Printing */,
+				3C4EC81118D0976DEED11949 /* Resources */,
+				E7F79446D76446474BEFDB0E /* Support */,
+				8A7028E1824D80C378721AAE /* Themes */,
+				888597B1BD6E1D2FECD72C7F /* Workspace */,
 				A10000000000000000000011 /* Vendor */,
-				15933C7B1E5B922E00AFF625 /* Application */,
-				15933C781E5B920D00AFF625 /* Document */,
-				15276E601E5BCCFA0032EDE4 /* Views */,
-				15276E651E5CD5050032EDE4 /* Extensions */,
-				3D7A65D621A92EA3DF2A986D /* Misc */,
-				3D7A6D85B6B53FAF600DDB09 /* View Controllers */,
-				15260C381EE0EE5300A91CE6 /* Supporting Files */,
 			);
 			path = NeoNoto;
-			sourceTree = "<group>";
-		};
-		15260C381EE0EE5300A91CE6 /* Supporting Files */ = {
-			isa = PBXGroup;
-			children = (
-				157FD88D1F8FC00E007FDE7F /* NeoNoto.help */,
-				A1000000000000000000000E /* acknowledgements.html */,
-				15260C3B1EE0EE5300A91CE6 /* Info-AppStore.plist */,
-				15260C3C1EE0EE5300A91CE6 /* Info.plist */,
-				15260C3D1EE0EE5300A91CE6 /* NeoNoto-AppStore.entitlements */,
-				15260C3E1EE0EE5300A91CE6 /* NeoNoto.entitlements */,
-				15AB8CDB1F536323007CB05A /* NeoNoto-Bridging-Header.h */,
-			);
-			path = "Supporting Files";
-			sourceTree = "<group>";
-		};
-		15276E601E5BCCFA0032EDE4 /* Views */ = {
-			isa = PBXGroup;
-			children = (
-				15276E611E5BCD120032EDE4 /* BackgroundView.swift */,
-				15CA3FBE1E5CE9FC008ACD8D /* EditorView.swift */,
-				15CA3FC01E5CEAD2008ACD8D /* LineNumbersRulerView.swift */,
-				153E276B1F15650300CD473C /* WindowDragHandleView.swift */,
-			);
-			name = Views;
-			sourceTree = "<group>";
-		};
-		15276E651E5CD5050032EDE4 /* Extensions */ = {
-			isa = PBXGroup;
-			children = (
-				1558E6ED1ECFAF1000468F86 /* Bool+Additions.swift */,
-				1558E6EE1ECFAF1000468F86 /* NSMenuItem+EditorTheme.swift */,
-				1558E6EF1ECFAF1000468F86 /* NSTextView+Additions.swift */,
-				1558E6F01ECFAF1000468F86 /* String+Additions.swift */,
-				15276E661E5CD5380032EDE4 /* NSColor+Additions.swift */,
-				153EE9431E77708B00A1F080 /* NSLayoutConstraint+Additions.swift */,
-				15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */,
-			);
-			name = Extensions;
-			sourceTree = "<group>";
-		};
-		15933C781E5B920D00AFF625 /* Document */ = {
-			isa = PBXGroup;
-			children = (
-				15933C791E5B922900AFF625 /* Document.swift */,
-				15933C801E5BBC8000AFF625 /* DocumentWindow.swift */,
-				A20000000000000000000001 /* RecentFilesSidebarController.swift */,
-				A20000000000000000000004 /* WelcomeWindowController.swift */,
-				A20000000000000000000007 /* DocumentSession.swift */,
-				150CFABF1E2A83CF000B69E5 /* Document.xib */,
-			);
-			name = Document;
-			sourceTree = "<group>";
-		};
-		15933C7B1E5B922E00AFF625 /* Application */ = {
-			isa = PBXGroup;
-			children = (
-				15DB0BE81E64FD9B00170795 /* EditorTheme.swift */,
-				15933C7C1E5B924A00AFF625 /* AppDelegate.swift */,
-				15276E5E1E5BBEEF0032EDE4 /* Preferences.swift */,
-				150CFAC41E2A83CF000B69E5 /* MainMenu.xib */,
-				150CFAC21E2A83CF000B69E5 /* Assets.xcassets */,
-			);
-			name = Application;
 			sourceTree = "<group>";
 		};
 		15DC98C11E8747F100E3B7B3 /* Unit Tests */ = {
 			isa = PBXGroup;
 			children = (
-				15DC98C21E8747F100E3B7B3 /* Unit_Tests.swift */,
-				15DC98CC1E8748DF00E3B7B3 /* ModifiableIndentationTest.swift */,
+				07C31D6E8B7818CE0C7E7E0D /* DraftPersistenceTests.swift */,
+				8E1586DF014298530603E2D7 /* DocumentSessionTests.swift */,
+				15DC98C21E8747F100E3B7B3 /* EditorRenderingTests.swift */,
 				15DC98C41E8747F100E3B7B3 /* Info.plist */,
+				15DC98CC1E8748DF00E3B7B3 /* ModifiableIndentationTest.swift */,
+				2044E32AB8DE142581666D95 /* WorkspaceLayoutTests.swift */,
 			);
 			path = "Unit Tests";
+			sourceTree = "<group>";
+		};
+		279CB3431F1E57CF3CBC54B2 /* Layout */ = {
+			isa = PBXGroup;
+			children = (
+				15276E611E5BCD120032EDE4 /* BackgroundView.swift */,
+				47B209A350B367BF8A18F238 /* EditorPanelController.swift */,
+				8E7D278722B981814447638F /* ShellSplitView.swift */,
+				5C01A186F9B14E84E0F4E710 /* TranslucentWindowShellController.swift */,
+				0D4F8600DEE7475773491727 /* WindowShellView.swift */,
+			);
+			path = Layout;
+			sourceTree = "<group>";
+		};
+		2B698DE1108E1A35670D3320 /* Printing */ = {
+			isa = PBXGroup;
+			children = (
+				3D7A689396F765AAA86ED282 /* PrintAccessoryViewController.swift */,
+				3D7A6E4F599223E8955B91C5 /* PrintAccessoryViewController.xib */,
+				3D7A61399A1E660FC68C7C1F /* PrintingView.swift */,
+			);
+			path = Printing;
+			sourceTree = "<group>";
+		};
+		3C4EC81118D0976DEED11949 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				150CFAC21E2A83CF000B69E5 /* Assets.xcassets */,
+				15260C3B1EE0EE5300A91CE6 /* Info-AppStore.plist */,
+				15260C3C1EE0EE5300A91CE6 /* Info.plist */,
+				15260C3D1EE0EE5300A91CE6 /* NeoNoto-AppStore.entitlements */,
+				15AB8CDB1F536323007CB05A /* NeoNoto-Bridging-Header.h */,
+				15260C3E1EE0EE5300A91CE6 /* NeoNoto.entitlements */,
+				157FD88D1F8FC00E007FDE7F /* NeoNoto.help */,
+				A1000000000000000000000E /* acknowledgements.html */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		3E30F45288BCA22146AAE585 /* Editor */ = {
+			isa = PBXGroup;
+			children = (
+				EF8D03DEC7706D35D65BD939 /* InfoBar */,
+				DF395BE062CDF825B107D5EA /* TextSystem */,
+				49BD75E68BE2996D3E2285AA /* Views */,
+				150CFABF1E2A83CF000B69E5 /* Editor.xib */,
+				15933C801E5BBC8000AFF625 /* EditorViewController.swift */,
+			);
+			path = Editor;
+			sourceTree = "<group>";
+		};
+		49BD75E68BE2996D3E2285AA /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				15CA3FBE1E5CE9FC008ACD8D /* EditorView.swift */,
+				15CA3FC01E5CEAD2008ACD8D /* LineNumbersRulerView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		4DA6D72329383F8315EE981A /* Documents */ = {
+			isa = PBXGroup;
+			children = (
+				096D68EE3FC371F173D23227 /* DraftStore.swift */,
+				1C4992AFDFB36157061FFB07 /* DraftRecord.swift */,
+				5EADD683568AB41ADB62AA3E /* IO */,
+				15933C791E5B922900AFF625 /* Document.swift */,
+				A20000000000000000000007 /* DocumentSession.swift */,
+				7431D76335BCA5482731E571 /* SessionDocumentController.swift */,
+			);
+			path = Documents;
+			sourceTree = "<group>";
+		};
+		4EC8A6FF8642BF2367984972 /* Toolbar */ = {
+			isa = PBXGroup;
+			children = (
+				3D7A6ABA84B96CC7FB64EA7D /* ManagedToolbar.swift */,
+				45CC16B5841DCAC8D662862D /* WorkspaceToolbarController.swift */,
+			);
+			path = Toolbar;
+			sourceTree = "<group>";
+		};
+		5582A782FB6CB29FC17CA81F /* Preferences */ = {
+			isa = PBXGroup;
+			children = (
+				3D7A6BB95A3C842BF1266BC2 /* EditorPreferencesViewController.swift */,
+				3D7A64F2C7AB0151AEF2DF3D /* EditorPreferencesViewController.xib */,
+				158767961E84A7D0006ED5F0 /* GeneralPreferencesController.swift */,
+				158767971E84A7D0006ED5F0 /* GeneralPreferencesController.xib */,
+				3D7A645CBC040EE9A65603C9 /* PreferencesController.swift */,
+				3D7A684A13D7D7E3BFCE1148 /* ThemePreferencesController.swift */,
+				3D7A63833C2D839F46D6BD18 /* ThemePreferencesController.xib */,
+			);
+			path = Preferences;
+			sourceTree = "<group>";
+		};
+		5C714300CE77464A75A3EFE4 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		5EADD683568AB41ADB62AA3E /* IO */ = {
+			isa = PBXGroup;
+			children = (
+				3D7A660DE21A76CAA3B31D9F /* EncodingTool.swift */,
+				3D7A61EF7B8EEA3C294945D1 /* FileWatcher.swift */,
+			);
+			path = IO;
+			sourceTree = "<group>";
+		};
+		644F5F98F9E4F71E15122220 /* Sidebar */ = {
+			isa = PBXGroup;
+			children = (
+				A1F4320352FE07D46B8CB131 /* FileRowView.swift */,
+				A20000000000000000000001 /* FilesSidebarController.swift */,
+			);
+			path = Sidebar;
+			sourceTree = "<group>";
+		};
+		888597B1BD6E1D2FECD72C7F /* Workspace */ = {
+			isa = PBXGroup;
+			children = (
+				279CB3431F1E57CF3CBC54B2 /* Layout */,
+				644F5F98F9E4F71E15122220 /* Sidebar */,
+				4EC8A6FF8642BF2367984972 /* Toolbar */,
+				C1E0F77F85891E35504B074F /* Views */,
+				CCF9D79113678426EAAD7FD7 /* WorkspaceWindow.swift */,
+				A20000000000000000000004 /* WorkspaceWindowController.swift */,
+			);
+			path = Workspace;
+			sourceTree = "<group>";
+		};
+		8A7028E1824D80C378721AAE /* Themes */ = {
+			isa = PBXGroup;
+			children = (
+				15DB0BE81E64FD9B00170795 /* EditorTheme.swift */,
+			);
+			path = Themes;
+			sourceTree = "<group>";
+		};
+		956DD8A5BA806CA4A0FE8920 /* Application */ = {
+			isa = PBXGroup;
+			children = (
+				15933C7C1E5B924A00AFF625 /* AppDelegate.swift */,
+				150CFAC41E2A83CF000B69E5 /* MainMenu.xib */,
+				15276E5E1E5BBEEF0032EDE4 /* Preferences.swift */,
+			);
+			path = Application;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000011 /* Vendor */ = {
@@ -336,79 +467,63 @@
 				A1000000000000000000000B /* PFAboutWindow.xib */,
 				A10000000000000000000012 /* LICENSE-TRexAboutWindowController.txt */,
 			);
-			name = Vendor;
 			path = Vendor;
 			sourceTree = "<group>";
 		};
-		3D7A607854942D277ED972B4 /* Printing */ = {
+		B7D3173C3A2271510B28CC37 /* Extensions */ = {
 			isa = PBXGroup;
 			children = (
-				3D7A6E4F599223E8955B91C5 /* PrintAccessoryViewController.xib */,
-				3D7A689396F765AAA86ED282 /* PrintAccessoryViewController.swift */,
-				3D7A61399A1E660FC68C7C1F /* PrintingView.swift */,
+				1558E6ED1ECFAF1000468F86 /* Bool+Additions.swift */,
+				4E49B5B90386C73B122D12F7 /* CGRect+Additions.swift */,
+				15276E661E5CD5380032EDE4 /* NSColor+Additions.swift */,
+				153EE9431E77708B00A1F080 /* NSLayoutConstraint+Additions.swift */,
+				1558E6EE1ECFAF1000468F86 /* NSMenuItem+EditorTheme.swift */,
+				1558E6EF1ECFAF1000468F86 /* NSTextView+Additions.swift */,
+				1558E6F01ECFAF1000468F86 /* String+Additions.swift */,
 			);
-			name = Printing;
+			path = Extensions;
 			sourceTree = "<group>";
 		};
-		3D7A64C0B1A6D844815185D6 /* Info Bar */ = {
+		C1E0F77F85891E35504B074F /* Views */ = {
 			isa = PBXGroup;
 			children = (
-				3D7A6F92D0C4987B8C44A013 /* InfoBar.swift */,
-				3D7A6B3CA5E761B947CD620F /* HUDInfoBarController.swift */,
-				3D7A638789623CBC1BE9B95A /* HUDInfoBarController.xib */,
-				3D7A6F35748E970A69239B54 /* StatusInfoBarController.swift */,
-				3D7A61ED717C8F5AEEB632B7 /* StatusInfoBarController.xib */,
+				153E276B1F15650300CD473C /* WindowDragHandleView.swift */,
 			);
-			name = "Info Bar";
-			path = "View Controllers/Info Bar";
+			path = Views;
 			sourceTree = "<group>";
 		};
-		3D7A65D621A92EA3DF2A986D /* Misc */ = {
+		DF395BE062CDF825B107D5EA /* TextSystem */ = {
+			isa = PBXGroup;
+			children = (
+				1582F9411FEB02E000FE69A9 /* ConcreteTextStorage.h */,
+				1582F9421FEB02E000FE69A9 /* ConcreteTextStorage.m */,
+				15AB8CD61F5362F0007CB05A /* EditorLayoutManager.h */,
+				15AB8CD71F5362F0007CB05A /* EditorLayoutManager.m */,
+				150ADD581F356ABE00B147E4 /* MetricsTextStorage.swift */,
+				15DC98CA1E87482500E3B7B3 /* NSTextStorage+Indentation.swift */,
+			);
+			path = TextSystem;
+			sourceTree = "<group>";
+		};
+		E7F79446D76446474BEFDB0E /* Support */ = {
 			isa = PBXGroup;
 			children = (
 				15DA4EBF1ED4D10C00782994 /* AssignIf.swift */,
-				3D7A61EF7B8EEA3C294945D1 /* FileWatcher.swift */,
-				3D7A660DE21A76CAA3B31D9F /* EncodingTool.swift */,
-				3D7A6ABA84B96CC7FB64EA7D /* ManagedToolbar.swift */,
 				154148B91F253E42000D6383 /* Temporizer.swift */,
-				150ADD581F356ABE00B147E4 /* MetricsTextStorage.swift */,
-				15AB8CD61F5362F0007CB05A /* EditorLayoutManager.h */,
-				15AB8CD71F5362F0007CB05A /* EditorLayoutManager.m */,
-				1582F9411FEB02E000FE69A9 /* ConcreteTextStorage.h */,
-				1582F9421FEB02E000FE69A9 /* ConcreteTextStorage.m */,
 			);
-			path = Misc;
+			path = Support;
 			sourceTree = "<group>";
 		};
-		3D7A69ED0752AC41BE66321D /* Preferences */ = {
+		EF8D03DEC7706D35D65BD939 /* InfoBar */ = {
 			isa = PBXGroup;
 			children = (
-				3D7A645CBC040EE9A65603C9 /* PreferencesController.swift */,
-				3D7A684A13D7D7E3BFCE1148 /* ThemePreferencesController.swift */,
-				3D7A63833C2D839F46D6BD18 /* ThemePreferencesController.xib */,
-				3D7A6BB95A3C842BF1266BC2 /* EditorPreferencesViewController.swift */,
-				3D7A64F2C7AB0151AEF2DF3D /* EditorPreferencesViewController.xib */,
-				158767961E84A7D0006ED5F0 /* GeneralPreferencesController.swift */,
-				158767971E84A7D0006ED5F0 /* GeneralPreferencesController.xib */,
+				3D7A6B3CA5E761B947CD620F /* HUDInfoBarController.swift */,
+				3D7A638789623CBC1BE9B95A /* HUDInfoBarController.xib */,
+				3D7A6F92D0C4987B8C44A013 /* InfoBar.swift */,
+				3D7A6F35748E970A69239B54 /* StatusInfoBarController.swift */,
+				3D7A61ED717C8F5AEEB632B7 /* StatusInfoBarController.xib */,
 			);
-			name = Preferences;
-			sourceTree = "<group>";
-		};
-		3D7A6D85B6B53FAF600DDB09 /* View Controllers */ = {
-			isa = PBXGroup;
-			children = (
-				3D7A64C0B1A6D844815185D6 /* Info Bar */,
-				3D7A69ED0752AC41BE66321D /* Preferences */,
-				3D7A607854942D277ED972B4 /* Printing */,
-			);
-			name = "View Controllers";
-			sourceTree = "<group>";
-		};
-		5C714300CE77464A75A3EFE4 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Frameworks;
+			path = InfoBar;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -481,7 +596,7 @@
 			attributes = {
 				LastSwiftUpdateCheck = 2720;
 				LastUpgradeCheck = 2720;
-				ORGANIZATIONNAME = "Yogi";
+				ORGANIZATIONNAME = Yogi;
 				TargetAttributes = {
 					150CFAB71E2A83CF000B69E5 = {
 						CreatedOnToolsVersion = 8.2.1;
@@ -496,7 +611,6 @@
 					15A0FB6E1ED0C46500B1DD8C = {
 						LastSwiftMigration = 0830;
 						ProvisioningStyle = Automatic;
-
 					};
 					15DC98BF1E8747F100E3B7B3 = {
 						CreatedOnToolsVersion = 8.2.1;
@@ -511,12 +625,13 @@
 			developmentRegion = English;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				English,
 				en,
 				Base,
 			);
 			mainGroup = 150CFAAF1E2A83CF000B69E5;
 			packageReferences = (
-				A10000000000000000000001 /* XCRemoteSwiftPackageReference "sparkle-project/Sparkle" */,
+				A10000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				A10000000000000000000002 /* XCLocalSwiftPackageReference "Vendor/CCNPreferencesWindowController" */,
 			);
 			productRefGroup = 150CFAB91E2A83CF000B69E5 /* Products */;
@@ -538,7 +653,7 @@
 				158767991E84A7D0006ED5F0 /* GeneralPreferencesController.xib in Resources */,
 				A1000000000000000000000F /* acknowledgements.html in Resources */,
 				150CFAC31E2A83CF000B69E5 /* Assets.xcassets in Resources */,
-				150CFAC11E2A83CF000B69E5 /* Document.xib in Resources */,
+				150CFAC11E2A83CF000B69E5 /* Editor.xib in Resources */,
 				150CFAC61E2A83CF000B69E5 /* MainMenu.xib in Resources */,
 				A1000000000000000000000C /* PFAboutWindow.xib in Resources */,
 				3D7A6318BFD6E4550F8804E6 /* HUDInfoBarController.xib in Resources */,
@@ -558,7 +673,7 @@
 				15A0FB931ED0C46500B1DD8C /* GeneralPreferencesController.xib in Resources */,
 				A10000000000000000000010 /* acknowledgements.html in Resources */,
 				15A0FB941ED0C46500B1DD8C /* Assets.xcassets in Resources */,
-				15A0FB951ED0C46500B1DD8C /* Document.xib in Resources */,
+				15A0FB951ED0C46500B1DD8C /* Editor.xib in Resources */,
 				15A0FB961ED0C46500B1DD8C /* MainMenu.xib in Resources */,
 				A1000000000000000000000D /* PFAboutWindow.xib in Resources */,
 				15A0FB971ED0C46500B1DD8C /* HUDInfoBarController.xib in Resources */,
@@ -578,14 +693,13 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
-/* Begin PBXShellScriptBuildPhase section */
-/* End PBXShellScriptBuildPhase section *//* End PBXShellScriptBuildPhase section *//* End PBXShellScriptBuildPhase section */
-
 /* Begin PBXSourcesBuildPhase section */
 		150CFAB41E2A83CF000B69E5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				87F935CE77773FC12044889F /* DraftStore.swift in Sources */,
+				0579DE2DDE98699442224766 /* DraftRecord.swift in Sources */,
 				15276E621E5BCD120032EDE4 /* BackgroundView.swift in Sources */,
 				15DA4EC01ED4D10C00782994 /* AssignIf.swift in Sources */,
 				153EE9441E77708B00A1F080 /* NSLayoutConstraint+Additions.swift in Sources */,
@@ -601,9 +715,9 @@
 				1558E6F31ECFAF1000468F86 /* NSTextView+Additions.swift in Sources */,
 				15276E5F1E5BBEEF0032EDE4 /* Preferences.swift in Sources */,
 				15CA3FC11E5CEAD2008ACD8D /* LineNumbersRulerView.swift in Sources */,
-				15933C811E5BBC8000AFF625 /* DocumentWindow.swift in Sources */,
-				A20000000000000000000002 /* RecentFilesSidebarController.swift in Sources */,
-				A20000000000000000000005 /* WelcomeWindowController.swift in Sources */,
+				15933C811E5BBC8000AFF625 /* EditorViewController.swift in Sources */,
+				A20000000000000000000002 /* FilesSidebarController.swift in Sources */,
+				A20000000000000000000005 /* WorkspaceWindowController.swift in Sources */,
 				A20000000000000000000008 /* DocumentSession.swift in Sources */,
 				3D7A6E8F9C2D3062F8D75744 /* FileWatcher.swift in Sources */,
 				1558E6F11ECFAF1000468F86 /* Bool+Additions.swift in Sources */,
@@ -623,6 +737,15 @@
 				3D7A6B5F8935D86C41AFEB4C /* PrintAccessoryViewController.swift in Sources */,
 				156E62D61FEB07C00037D04A /* EditorLayoutManager.m in Sources */,
 				3D7A69227069FD07AF9815C5 /* ManagedToolbar.swift in Sources */,
+				42EF85311C5C0F099943C447 /* WorkspaceWindow.swift in Sources */,
+				32EDDC9CA241AF4FAC206BF1 /* CGRect+Additions.swift in Sources */,
+				7FAB0016FC3D581CFAF3D38D /* TranslucentWindowShellController.swift in Sources */,
+				F61B770AEA368EE3F5414AB6 /* EditorPanelController.swift in Sources */,
+				168047AC6978708C5BBF6C49 /* ShellSplitView.swift in Sources */,
+				D45FF03C0737377D6963DD46 /* WindowShellView.swift in Sources */,
+				2FA8669787CBEC9998AF9F79 /* WorkspaceToolbarController.swift in Sources */,
+				94B67F7E6F4DFD418DC35E13 /* FileRowView.swift in Sources */,
+				599CC93F42F3673C030C090A /* SessionDocumentController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -630,6 +753,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				54C0101ACE494F4EB25DBD85 /* DraftStore.swift in Sources */,
+				9EE6F5721746645088E7D7A9 /* DraftRecord.swift in Sources */,
 				15A0FB711ED0C46500B1DD8C /* BackgroundView.swift in Sources */,
 				15B005291ED646870028B27E /* AssignIf.swift in Sources */,
 				15A0FB721ED0C46500B1DD8C /* NSLayoutConstraint+Additions.swift in Sources */,
@@ -645,9 +770,9 @@
 				15A0FB7D1ED0C46500B1DD8C /* NSTextView+Additions.swift in Sources */,
 				15A0FB7E1ED0C46500B1DD8C /* Preferences.swift in Sources */,
 				15A0FB7F1ED0C46500B1DD8C /* LineNumbersRulerView.swift in Sources */,
-				15A0FB801ED0C46500B1DD8C /* DocumentWindow.swift in Sources */,
-				A20000000000000000000003 /* RecentFilesSidebarController.swift in Sources */,
-				A20000000000000000000006 /* WelcomeWindowController.swift in Sources */,
+				15A0FB801ED0C46500B1DD8C /* EditorViewController.swift in Sources */,
+				A20000000000000000000003 /* FilesSidebarController.swift in Sources */,
+				A20000000000000000000006 /* WorkspaceWindowController.swift in Sources */,
 				A20000000000000000000009 /* DocumentSession.swift in Sources */,
 				15A0FB821ED0C46500B1DD8C /* FileWatcher.swift in Sources */,
 				15A0FB831ED0C46500B1DD8C /* Bool+Additions.swift in Sources */,
@@ -667,6 +792,15 @@
 				15A0FB8E1ED0C46500B1DD8C /* PrintAccessoryViewController.swift in Sources */,
 				156E62D51FEB07C00037D04A /* EditorLayoutManager.m in Sources */,
 				15A0FB8F1ED0C46500B1DD8C /* ManagedToolbar.swift in Sources */,
+				67C7E1E7850441E2108D8E6A /* WorkspaceWindow.swift in Sources */,
+				B69AB216E3285FBBF57B33FD /* CGRect+Additions.swift in Sources */,
+				0593A63F7AF5B43379A2BE2B /* TranslucentWindowShellController.swift in Sources */,
+				7A7B5B630BBF33F6B0EEDB4F /* EditorPanelController.swift in Sources */,
+				F5A4C869EE6B74785DA3365F /* ShellSplitView.swift in Sources */,
+				C16443E65DECC9AD5CC20443 /* WindowShellView.swift in Sources */,
+				20C583E58CF56E3FC798A63E /* WorkspaceToolbarController.swift in Sources */,
+				8BFB07D20D73C5CBDB0B1F1D /* FileRowView.swift in Sources */,
+				826BEC745687463278F61137 /* SessionDocumentController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -674,12 +808,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				15DC98C31E8747F100E3B7B3 /* Unit_Tests.swift in Sources */,
+				D70AC6B480EDCE19B20ED4EF /* DraftPersistenceTests.swift in Sources */,
+				15DC98C31E8747F100E3B7B3 /* EditorRenderingTests.swift in Sources */,
 				15B0052A1ED646870028B27E /* AssignIf.swift in Sources */,
 				15040AE41FEB2B0900769778 /* String+Additions.swift in Sources */,
 				15B005281ED646700028B27E /* EncodingTool.swift in Sources */,
 				15DC98CE1E874AC400E3B7B3 /* NSTextStorage+Indentation.swift in Sources */,
 				151CCF2C1F6DD8F4002D006D /* ModifiableIndentationTest.swift in Sources */,
+				E3E5CB48A28A14FE86814DEE /* WorkspaceLayoutTests.swift in Sources */,
+				BA3F4E7753133D91804DC44D /* DocumentSessionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -694,12 +831,12 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
-		150CFABF1E2A83CF000B69E5 /* Document.xib */ = {
+		150CFABF1E2A83CF000B69E5 /* Editor.xib */ = {
 			isa = PBXVariantGroup;
 			children = (
 				150CFAC01E2A83CF000B69E5 /* Base */,
 			);
-			name = Document.xib;
+			name = Editor.xib;
 			sourceTree = "<group>";
 		};
 		150CFAC41E2A83CF000B69E5 /* MainMenu.xib */ = {
@@ -762,11 +899,11 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-								ONLY_ACTIVE_ARCH = YES;
+				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-								SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
 		};
@@ -813,9 +950,10 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-								SDKROOT = macosx;
-				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
-								SWIFT_VERSION = 5.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
@@ -824,17 +962,22 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "NeoNoto/Supporting Files/NeoNoto.entitlements";
+				CODE_SIGN_ENTITLEMENTS = NeoNoto/Resources/NeoNoto.entitlements;
 				CODE_SIGN_IDENTITY = "-";
-								DEVELOPMENT_TEAM = "";
-				INFOPLIST_FILE = "NeoNoto/Supporting Files/Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				INFOPLIST_FILE = NeoNoto/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = NeoNoto;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.neonoto.NeoNoto;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				MARKETING_VERSION = 1.0.0;
-				CURRENT_PROJECT_VERSION = 1;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG SPARKLE";
-				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Supporting Files/NeoNoto-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Resources/NeoNoto-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 			};
@@ -845,17 +988,22 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "NeoNoto/Supporting Files/NeoNoto.entitlements";
+				CODE_SIGN_ENTITLEMENTS = NeoNoto/Resources/NeoNoto.entitlements;
 				CODE_SIGN_IDENTITY = "-";
-								DEVELOPMENT_TEAM = "";
-				INFOPLIST_FILE = "NeoNoto/Supporting Files/Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				INFOPLIST_FILE = NeoNoto/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = NeoNoto;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.neonoto.NeoNoto;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				MARKETING_VERSION = 1.0.0;
-				CURRENT_PROJECT_VERSION = 1;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = SPARKLE;
-				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Supporting Files/NeoNoto-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Resources/NeoNoto-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -865,18 +1013,21 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "NeoNoto/Supporting Files/NeoNoto-AppStore.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "NeoNoto/Resources/NeoNoto-AppStore.entitlements";
 				CODE_SIGN_IDENTITY = "-";
-								DEVELOPMENT_TEAM = "";
-				INFOPLIST_FILE = "NeoNoto/Supporting Files/Info-AppStore.plist";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				INFOPLIST_FILE = "NeoNoto/Resources/Info-AppStore.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.neonoto.NeoNoto-AppStore";
 				PRODUCT_NAME = NeoNoto;
-				MARKETING_VERSION = 1.0.0;
-				CURRENT_PROJECT_VERSION = 1;
 				PROVISIONING_PROFILE = "";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Supporting Files/NeoNoto-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Resources/NeoNoto-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 			};
@@ -887,18 +1038,21 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "NeoNoto/Supporting Files/NeoNoto-AppStore.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "NeoNoto/Resources/NeoNoto-AppStore.entitlements";
 				CODE_SIGN_IDENTITY = "-";
-								DEVELOPMENT_TEAM = "";
-				INFOPLIST_FILE = "NeoNoto/Supporting Files/Info-AppStore.plist";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				INFOPLIST_FILE = "NeoNoto/Resources/Info-AppStore.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.neonoto.NeoNoto-AppStore";
 				PRODUCT_NAME = NeoNoto;
-				MARKETING_VERSION = 1.0.0;
-				CURRENT_PROJECT_VERSION = 1;
 				PROVISIONING_PROFILE = "";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Supporting Files/NeoNoto-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "NeoNoto/Resources/NeoNoto-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -909,9 +1063,13 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
-								DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = "Unit Tests/Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.neonoto.NeoNoto.Unit-Tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -926,9 +1084,13 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
-								DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = "Unit Tests/Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.neonoto.NeoNoto.Unit-Tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -978,8 +1140,15 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000000002 /* XCLocalSwiftPackageReference "Vendor/CCNPreferencesWindowController" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/CCNPreferencesWindowController;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
-		A10000000000000000000001 /* XCRemoteSwiftPackageReference "sparkle-project/Sparkle" */ = {
+		A10000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/sparkle-project/Sparkle.git";
 			requirement = {
@@ -989,23 +1158,16 @@
 		};
 /* End XCRemoteSwiftPackageReference section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		A10000000000000000000002 /* XCLocalSwiftPackageReference "Vendor/CCNPreferencesWindowController" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Vendor/CCNPreferencesWindowController;
-		};
-/* End XCLocalSwiftPackageReference section */
-
 /* Begin XCSwiftPackageProductDependency section */
 		A10000000000000000000003 /* CCNPreferencesWindowController */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = CCNPreferencesWindowController;
 			package = A10000000000000000000002 /* XCLocalSwiftPackageReference "Vendor/CCNPreferencesWindowController" */;
+			productName = CCNPreferencesWindowController;
 		};
 		A10000000000000000000004 /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
-			package = A10000000000000000000001 /* XCRemoteSwiftPackageReference "sparkle-project/Sparkle" */;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

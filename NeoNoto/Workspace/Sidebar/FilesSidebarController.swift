@@ -1,7 +1,7 @@
 import AppKit
 
 /// Uses the document controller's history without reading document contents.
-final class RecentFilesSidebarController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate
+final class FilesSidebarController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate
 {
 	static let historyDidChange = Notification.Name("RecentDocumentHistoryDidChange")
 	var recentURLs: () -> [URL] = { NSDocumentController.shared.recentDocumentURLs }
@@ -16,6 +16,7 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 	}
 	var draftDocuments: () -> [Document] = { DocumentSession.shared.documents.filter { $0.fileURL == nil } }
 	var openDocuments: () -> [Document] = { DocumentSession.shared.documents }
+	var inactiveDocuments: () -> [Document] = { DocumentSession.shared.recoveredDocuments }
 	var activeDocument: () -> Document? = { DocumentSession.shared.activeDocument }
 	var activateDocument: (Document) -> Void = { DocumentSession.shared.activate($0) }
 	private enum Entry {
@@ -51,6 +52,8 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 		searchField.delegate = self
 		searchField.target = self
 		searchField.action = #selector(searchChanged(_:))
+        searchField.controlSize = .large
+        searchField.font = .systemFont(ofSize: 14)
 		searchField.setAccessibilityLabel("Search Files")
 
 		let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("recentFile"))
@@ -159,7 +162,7 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 		let selectedKey = entries.indices.contains(tableView.selectedRow) ? entries[tableView.selectedRow].key : nil
 		let query = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
 		var opened = openDocuments().filter { !$0.isSessionClosed }
-		for draft in draftDocuments() where !draft.isSessionClosed && !opened.contains(where: { $0 === draft }) {
+		for draft in draftDocuments() + inactiveDocuments() where !draft.isSessionClosed && !opened.contains(where: { $0 === draft }) {
 			opened.append(draft)
 		}
 		let openURLs = Set(opened.compactMap { $0.fileURL?.standardizedFileURL })
@@ -200,7 +203,7 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 
 	func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView?
 	{
-		if case .recentHeader = entries[row] { return RecentFilesHeaderRowView() }
+		if case .recentHeader = entries[row] { return FilesHeaderRowView() }
 		return nil
 	}
 
@@ -225,7 +228,7 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 		case .file(let url): document = openDocuments().first { $0.fileURL == url }; name = FileManager.default.displayName(atPath: url.path)
 		case .recentHeader: return nil
 		}
-		let cell = RecentFileCellView()
+		let cell = FileRowView()
 		let icon = NSImageView()
 		icon.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
 		icon.contentTintColor = .systemBlue
@@ -273,7 +276,7 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 
 
 	private enum FileAction: Int {
-		case open, save, saveAs, duplicate, rename, printDocument, showInFinder, copyPath, close
+		case open, save, saveAs, duplicate, rename, printDocument, showInFinder, copyPath, close, deleteDraft
 	}
 
 	func contextMenu(forRow row: Int) -> NSMenu?
@@ -296,7 +299,8 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 			else { item.representedObject = url }
 			menu.addItem(item)
 		}
-		if document != nil {
+		if let document = document {
+			if !openDocuments().contains(where: { $0 === document }) { add("Open", .open) }
 			add("Save", .save)
 			add("Save As…", .saveAs)
 			add("Duplicate", .duplicate)
@@ -314,6 +318,9 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 		if document != nil {
 			menu.addItem(.separator())
 			add("Close", .close)
+			if let document = document, document.documentSession?.isRecoveryEnabled == true, document.fileURL == nil || document.isDocumentEdited {
+				add(document.fileURL == nil ? "Delete Draft…" : "Delete Recovery Copy…", .deleteDraft)
+			}
 		}
 		return menu
 	}
@@ -325,7 +332,10 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 		let url = document?.fileURL ?? (sender.representedObject as? URL)
 		switch action {
 		case .open:
-			if let url = url { openURL(url) }
+			if let document = document { activateDocument(document) }
+			else if let url = url { openURL(url) }
+		case .deleteDraft:
+			if let document = document { (document.documentSession ?? .shared).requestDeleteDraft(document) }
 		case .showInFinder:
 			if let url = url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
 		case .copyPath:
@@ -342,7 +352,7 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 			case .duplicate: document.duplicate(sender)
 			case .rename: document.rename(sender)
 			case .printDocument: document.printDocument(sender)
-			case .close: DocumentSession.shared.requestClose(document)
+			case .close: (document.documentSession ?? .shared).requestClose(document)
 			default: break
 			}
 		}
@@ -361,33 +371,5 @@ final class RecentFilesSidebarController: NSViewController, NSTableViewDataSourc
 		case .file(let url): openURL(url)
 		case .recentHeader: break
 		}
-	}
-}
-
-private final class RecentFileCellView: NSTableCellView
-{
-	weak var dirtyIndicator: NSImageView?
-	override var backgroundStyle: NSView.BackgroundStyle
-	{
-		didSet {
-			imageView?.contentTintColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .systemBlue
-			dirtyIndicator?.contentTintColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .secondaryLabelColor
-		}
-	}
-}
-
-private final class RecentFilesHeaderRowView: NSTableRowView
-{
-	override func drawSeparator(in dirtyRect: NSRect) {}
-}
-
-final class FilesTableView: NSTableView
-{
-	var rowMenu: ((Int) -> NSMenu?)?
-
-	override func menu(for event: NSEvent) -> NSMenu?
-	{
-		let row = self.row(at: convert(event.locationInWindow, from: nil))
-		return rowMenu?(row)
 	}
 }

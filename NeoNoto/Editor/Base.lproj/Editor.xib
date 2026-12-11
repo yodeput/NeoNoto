@@ -6,7 +6,7 @@
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0" />
     </dependencies>
     <objects>
-        <customObject id="-2" userLabel="File's Owner" customClass="DocumentEditorController" customModule="Noto" customModuleProvider="target">
+        <customObject id="-2" userLabel="File's Owner" customClass="EditorViewController" customModule="Noto" customModuleProvider="target">
             <connections>
                 <outlet property="view" destination="gIp-Ho-8D9" id="editor-view" />
                 <outlet property="textView" destination="3kl-bg-vXa" id="editor-textView" />

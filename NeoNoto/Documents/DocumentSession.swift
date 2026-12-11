@@ -1,0 +1,203 @@
+import AppKit
+
+/// Owns independent NSDocuments while presenting their persistent editors in one window.
+@MainActor
+final class DocumentSession: NSObject
+{
+	static let shared = DocumentSession()
+	static let stateDidChange = Notification.Name("DocumentSessionStateDidChange")
+	private(set) var documents: [Document] = []
+	private(set) var activeDocument: Document?
+	lazy var windowController = WorkspaceWindowController(session: self)
+	private var nextDraftNumber = 1
+	private(set) var recoveredDocuments: [Document] = []
+	private(set) var recoveryStore: DraftStore?
+	private var recoveryTask: Task<Void, Never>?
+	private var recoveryObservers: [NSObjectProtocol] = []
+	private var closingRecords: [UUID: DraftRecord] = [:]
+	private var deletedDrafts = Set<UUID>()
+	private var lastRecoveryError: String?
+	var isRecoveryEnabled: Bool { recoveryStore != nil }
+
+	override init()
+	{
+		super.init()
+		recoveryObservers.append(NotificationCenter.default.addObserver(forName: Self.stateDidChange, object: nil, queue: .main) { [weak self] note in
+			guard let self = self, let document = note.object as? Document,
+				self.documents.contains(where: { $0 === document }), !document.isSessionClosed else { return }
+			self.scheduleRecovery()
+		})
+		recoveryObservers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: .main) { [weak self] note in
+			guard let self = self, let clip = note.object as? NSClipView,
+				self.documents.contains(where: { $0.editorController?.textView.enclosingScrollView?.contentView === clip }) else { return }
+			self.scheduleRecovery()
+		})
+	}
+
+	deinit
+	{
+		recoveryTask?.cancel()
+		recoveryObservers.forEach(NotificationCenter.default.removeObserver)
+	}
+
+	func startRecovery(using store: DraftStore) throws
+	{
+		guard recoveryStore == nil else { return }
+		let records = try store.load()
+		recoveryStore = store
+		recoveredDocuments = records.filter { record in
+			!documents.contains { $0.recoveryID == record.id || (record.fileURL != nil && $0.fileURL?.standardizedFileURL == record.fileURL?.standardizedFileURL) }
+		}.map { Document.recover($0, in: self) }
+		for record in records {
+			let number = record.placeholderTitle == "Untitled" ? 1 : Int(record.placeholderTitle.replacingOccurrences(of: "Untitled ", with: "")) ?? 0
+			nextDraftNumber = max(nextDraftNumber, number + 1)
+		}
+		NotificationCenter.default.post(name: FilesSidebarController.historyDidChange, object: nil)
+	}
+
+	func stopRecovery()
+	{
+		recoveryTask?.cancel()
+		recoveryStore = nil
+	}
+
+	func scheduleRecovery()
+	{
+		guard isRecoveryEnabled, !documents.isEmpty else { return }
+		recoveryTask?.cancel()
+		recoveryTask = Task { @MainActor [weak self] in
+			do { try await Task.sleep(nanoseconds: 500_000_000) }
+			catch { return }
+			guard let self = self, let store = self.recoveryStore else { return }
+			let batch = self.recoveryBatch()
+			store.writeInBackground(batch.records, removing: batch.removing) { [weak self] error in
+				guard let self = self else { return }
+				if let error = error {
+					if self.lastRecoveryError != error.localizedDescription { NSApp.presentError(error) }
+					self.lastRecoveryError = error.localizedDescription
+				} else { self.lastRecoveryError = nil }
+			}
+		}
+	}
+
+	func flushRecovery() throws
+	{
+		recoveryTask?.cancel()
+		guard let store = recoveryStore else { return }
+		let batch = recoveryBatch()
+		try store.write(batch.records, removing: batch.removing)
+	}
+
+	private func recoveryBatch() -> (records: [DraftRecord], removing: [UUID])
+	{
+		let current = documents.filter { !$0.isSessionClosed && !deletedDrafts.contains($0.recoveryID) }
+		return (current.filter { $0.fileURL == nil || $0.isDocumentEdited }.map { $0.recoveryRecord() },
+			current.filter { $0.fileURL != nil && !$0.isDocumentEdited }.map { $0.recoveryID })
+	}
+
+	func persistForClose(_ document: Document) throws
+	{
+		guard let store = recoveryStore, documents.contains(where: { $0 === document }), !deletedDrafts.contains(document.recoveryID) else { return }
+		recoveryTask?.cancel()
+		if document.fileURL == nil || document.isDocumentEdited {
+			let record = document.recoveryRecord()
+			try store.write([record])
+			closingRecords[record.id] = record
+		} else {
+			try store.write([], removing: [document.recoveryID])
+		}
+	}
+
+	func deleteDraft(_ document: Document) throws
+	{
+		guard let store = recoveryStore else { throw CocoaError(.fileWriteUnknown) }
+		recoveryTask?.cancel()
+		try store.write([], removing: [document.recoveryID])
+		deletedDrafts.insert(document.recoveryID)
+		closingRecords.removeValue(forKey: document.recoveryID)
+		recoveredDocuments.removeAll { $0.recoveryID == document.recoveryID }
+		document.close()
+		NotificationCenter.default.post(name: FilesSidebarController.historyDidChange, object: nil)
+	}
+
+	func requestDeleteDraft(_ document: Document)
+	{
+		guard isRecoveryEnabled else { return }
+		let alert = NSAlert()
+		alert.messageText = "Delete local draft “\(document.displayName ?? "Untitled")”?"
+		alert.informativeText = document.fileURL == nil ? "This permanently removes the locally stored text." : "This removes the recovery copy and unsaved edits. The original file stays on disk."
+		alert.addButton(withTitle: "Delete")
+		alert.addButton(withTitle: "Cancel")
+		guard let window = windowController.window else { return }
+		alert.beginSheetModal(for: window) { [weak self] response in
+			guard response == .alertFirstButtonReturn else { return }
+			do { try self?.deleteDraft(document) }
+			catch { NSApp.presentError(error) }
+		}
+	}
+
+	func activate(_ document: Document, show: Bool = true)
+	{
+		guard !document.isSessionClosed else { return }
+		document.documentSession = self
+		recoveredDocuments.removeAll { $0.recoveryID == document.recoveryID }
+		if !documents.contains(where: { $0 === document }) {
+			if document.fileURL != nil { documents.insert(document, at: 0) }
+			else { documents.append(document) }
+			if document.fileURL == nil && !document.wasRecovered {
+				document.setDraftPlaceholderTitle(nextDraftNumber == 1 ? "Untitled" : "Untitled \(nextDraftNumber)")
+				nextDraftNumber += 1
+			}
+			if !NSDocumentController.shared.documents.contains(where: { $0 === document }) {
+				NSDocumentController.shared.addDocument(document)
+			}
+		}
+		if activeDocument !== document {
+			activeDocument?.editorController?.preserveViewState()
+			activeDocument = document
+			document.addWindowController(windowController)
+			windowController.showEditor(document.prepareEditor())
+		}
+		windowController.filesSidebarController.refresh()
+		scheduleRecovery()
+		if show { showWindow() }
+	}
+
+	func showWindow()
+	{
+		windowController.showWindow(nil)
+		windowController.window?.deminiaturize(nil)
+		windowController.window?.makeKeyAndOrderFront(nil)
+		if let editor = activeDocument?.editorController { windowController.window?.makeFirstResponder(editor.textView) }
+	}
+
+	func remove(_ document: Document)
+	{
+		guard documents.contains(where: { $0 === document }) else { return }
+		let wasActive = activeDocument === document
+		if let url = document.fileURL { NSDocumentController.shared.noteNewRecentDocumentURL(url) }
+		if document.windowControllers.contains(where: { $0 === windowController }) { document.removeWindowController(windowController) }
+		documents.removeAll { $0 === document }
+		if let record = closingRecords.removeValue(forKey: document.recoveryID) {
+			recoveredDocuments.insert(Document.recover(record, in: self), at: 0)
+		}
+		if wasActive {
+			activeDocument = nil
+			if let next = documents.last { activate(next, show: false) }
+			else { windowController.showWelcome() }
+		}
+		windowController.filesSidebarController.refresh()
+	}
+
+	func requestClose(_ document: Document)
+	{
+		if isRecoveryEnabled { document.close(); return }
+		activate(document)
+		document.canClose(withDelegate: self, shouldClose: #selector(DocumentSession.document(_:shouldClose:contextInfo:)), contextInfo: nil)
+	}
+
+	@objc private func document(_ document: NSDocument, shouldClose: Bool, contextInfo: UnsafeMutableRawPointer?)
+	{
+		if shouldClose { document.close() }
+	}
+}

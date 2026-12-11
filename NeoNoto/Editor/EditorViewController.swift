@@ -1,5 +1,5 @@
 //
-//  DocumentWindow.swift
+//  EditorViewController.swift
 //  Noto
 //
 //  Created by Bruno Philipe on 21/2/17.
@@ -21,7 +21,7 @@
 
 import Cocoa
 
-class DocumentEditorController: NSViewController
+class EditorViewController: NSViewController
 {
 	fileprivate var infoBarController: InfoBar? = nil
 
@@ -68,6 +68,8 @@ class DocumentEditorController: NSViewController
 			"editorFont", "editorThemeName", "smartSubstitutionsOn", "spellingCheckerOn", "tabSize", "useSpacesForTabs",
 			"infoBarMode", "countWhitespacesInTotalCharacters", "showsInvisibles", "keepIndentationOnNewLines"
 	]
+
+	private var observedTheme: ConcreteEditorTheme?
 
 	private let observedThemeSettings = [
 			"editorBackground", "editorForeground", "lineNumbersBackground", "lineNumbersForeground", "willDeallocate"
@@ -197,27 +199,21 @@ class DocumentEditorController: NSViewController
 
 	private func setupThemeObserver()
 	{
-		let theme = Preferences.instance.editorTheme
-
-		if let themeObject = theme as? ConcreteEditorTheme
-		{
-			for themeSetting in observedThemeSettings
-			{
-				themeObject.addObserver(self, forKeyPath: themeSetting, options: .new, context: nil)
-			}
+		let theme = Preferences.instance.editorTheme as? ConcreteEditorTheme
+		guard observedTheme !== theme else { return }
+		removeThemeObserver()
+		observedTheme = theme
+		for themeSetting in observedThemeSettings {
+			theme?.addObserver(self, forKeyPath: themeSetting, options: .new, context: nil)
 		}
 	}
 
 	private func removeThemeObserver()
 	{
-		let theme = Preferences.instance.editorTheme
-
-		if let themeObject = theme as? ConcreteEditorTheme
-		{
-			for themeSetting in observedThemeSettings
-			{
-				themeObject.removeObserver(self, forKeyPath: themeSetting)
-			}
+		guard let theme = observedTheme else { return }
+		observedTheme = nil
+		for themeSetting in observedThemeSettings {
+			theme.removeObserver(self, forKeyPath: themeSetting)
 		}
 	}
 
@@ -396,7 +392,7 @@ class DocumentEditorController: NSViewController
 	private func updateEditorColors()
 	{
 		let theme = Preferences.instance.editorTheme
-		(view.window?.windowController as? WelcomeWindowController)?.updateWindowAppearance()
+		(view.window?.windowController as? WorkspaceWindowController)?.updateWindowAppearance()
 		view.window?.isOpaque = false
 
 		if let statusController = infoBarController as? StatusInfoBarController
@@ -448,22 +444,24 @@ class DocumentEditorController: NSViewController
 	}
 }
 
-extension DocumentEditorController: NSTextViewDelegate
+extension EditorViewController: NSTextViewDelegate
 {
 	func undoManager(for view: NSTextView) -> UndoManager? { document?.undoManager }
 
 	func textDidChange(_ notification: Notification)
 	{
 		document?.updateDraftDisplayName()
+		document?.documentSession?.scheduleRecovery()
 	}
 
 	func textViewDidChangeSelection(_ notification: Notification)
 	{
 		textView.lineNumbersView?.needsDisplay = true
+		document?.documentSession?.scheduleRecovery()
 	}
 }
 
-extension DocumentEditorController: TextStorageObserver
+extension EditorViewController: TextStorageObserver
 {
 	func textStorageWillUpdateMetrics(_ textStorage: MetricsTextStorage)
 	{
@@ -493,7 +491,7 @@ extension DocumentEditorController: TextStorageObserver
 	}
 }
 
-extension DocumentEditorController: EditorLayoutManagerDataSource
+extension EditorViewController: EditorLayoutManagerDataSource
 {
 	func invisiblesColor() -> NSColor
 	{
@@ -522,15 +520,7 @@ private extension StringMetrics
 	}
 }
 
-extension CGRect
-{
-	func expandingSize(width: CGFloat, height: CGFloat) -> CGRect
-	{
-		return CGRect(x: origin.x, y: origin.y, width: size.width + width, height: size.height + height)
-	}
-}
-
-extension DocumentEditorController
+extension EditorViewController
 {
 	func encodingDidChange(document: Document, newEncoding: String.Encoding)
 	{
@@ -539,8 +529,17 @@ extension DocumentEditorController
 }
 
 
-extension DocumentEditorController
+extension EditorViewController
 {
+	func restoreRecoveryViewState(_ record: DraftRecord)
+	{
+		let length = (textView.string as NSString).length
+		let location = min(max(0, record.selectionLocation), length)
+		let selectionLength = min(max(0, record.selectionLength), length - location)
+		savedSelection = [NSValue(range: NSRange(location: location, length: selectionLength))]
+		savedScrollOrigin = NSPoint(x: record.scrollX.isFinite ? record.scrollX : 0, y: record.scrollY.isFinite ? record.scrollY : 0)
+	}
+
 	func preserveViewState()
 	{
 		textView.breakUndoCoalescing()
@@ -560,48 +559,7 @@ extension DocumentEditorController
 	}
 }
 
-/// The single native window forwards editor commands to its active document's editor.
-final class DocumentWindow: NSWindow
-{
-	var session: DocumentSession { (windowController as! WelcomeWindowController).session }
-	var editorController: DocumentEditorController? { session.activeDocument?.editorController }
-	var textView: EditorView! { editorController?.textView }
-	var editorPane: NSView? { editorController?.view }
-	var currentInfoBarController: InfoBar? { editorController?.currentInfoBarController }
-	var documentSplitViewController: NSSplitViewController? { (windowController as? WelcomeWindowController)?.splitViewController }
-	var recentFilesController: RecentFilesSidebarController? { (windowController as? WelcomeWindowController)?.recentFilesController }
-	var text: String {
-		get { textView?.string ?? "" }
-		set { textView?.string = newValue }
-	}
-
-	override func performClose(_ sender: Any?)
-	{
-		if let document = session.activeDocument { session.requestClose(document) }
-		else { super.performClose(sender) }
-	}
-
-	override func validateMenuItem(_ item: NSMenuItem) -> Bool
-	{
-		if item.action == #selector(toggleSidebar(_:)) {
-			item.title = documentSplitViewController?.splitViewItems.first?.isCollapsed == true ? "Show Sidebar" : "Hide Sidebar"
-			return true
-		}
-		if item.action == #selector(toggleLineNumbers(_:)) { item.title = textView?.lineNumbersVisible == true ? "Hide Line Numbers" : "Show Line Numbers" }
-		if item.action == #selector(toggleShowInvisibles(_:)) { item.title = textView?.showsInvisibleCharacters == true ? "Hide Invisible Characters" : "Show Invisible Characters" }
-		if [#selector(toggleLineNumbers(_:)), #selector(toggleShowInvisibles(_:)), #selector(jumpToALine(_:)), #selector(copyDocumentStatToPasteboard(_:))].contains(where: { $0 == item.action }) { return editorController != nil }
-		return super.validateMenuItem(item)
-	}
-
-	@IBAction func toggleSidebar(_ sender: Any?) { (windowController as? WelcomeWindowController)?.toggleSidebar(sender) }
-	@IBAction func toggleLineNumbers(_ sender: Any?) { editorController?.toggleLineNumbers(sender) }
-	@IBAction func toggleShowInvisibles(_ sender: Any?) { editorController?.toggleShowInvisibles(sender) }
-	@IBAction func jumpToALine(_ sender: Any?) { editorController?.jumpToALine(sender) }
-	@IBAction func copyDocumentStatToPasteboard(_ sender: Any?) { editorController?.copyDocumentStatToPasteboard(sender) }
-	func encodingDidChange(document: Document, newEncoding: String.Encoding) { editorController?.encodingDidChange(document: document, newEncoding: newEncoding) }
-}
-
-extension DocumentEditorController: NSMenuItemValidation
+extension EditorViewController: NSMenuItemValidation
 {
 	func validateMenuItem(_ item: NSMenuItem) -> Bool
 	{

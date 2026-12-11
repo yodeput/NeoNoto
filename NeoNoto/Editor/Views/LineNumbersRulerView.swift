@@ -210,7 +210,7 @@ class LineNumbersRulerView: NSRulerView
 		}
 	}
 
-	// The scroll view sits in a layer-backed window (Document.xib). A ruler that is neither
+	// The scroll view sits in a layer-backed window (Editor.xib). A ruler that is neither
 	// opaque nor layer-backed is not reliably composited there: its numbers can be dropped
 	// or, conversely, painted over the text view. Match the text view so both composite.
 	override var isOpaque: Bool

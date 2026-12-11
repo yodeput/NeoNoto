@@ -1,0 +1,63 @@
+//
+//  WorkspaceWindow.swift
+//  Noto
+//
+//  Created by Bruno Philipe on 21/2/17.
+//  Copyright © 2017 Bruno Philipe. All rights reserved.
+//
+//  This program is free software: you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation, either version 3 of the License, or
+//  (at your option) any later version.
+//
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//  GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+
+import Cocoa
+
+/// The single native window forwards editor commands to its active document's editor.
+final class WorkspaceWindow: NSWindow
+{
+	var session: DocumentSession { (windowController as! WorkspaceWindowController).session }
+	var editorController: EditorViewController? { session.activeDocument?.editorController }
+	var textView: EditorView! { editorController?.textView }
+	var editorPane: NSView? { editorController?.view }
+	var currentInfoBarController: InfoBar? { editorController?.currentInfoBarController }
+	var documentSplitViewController: NSSplitViewController? { (windowController as? WorkspaceWindowController)?.splitViewController }
+	var filesSidebarController: FilesSidebarController? { (windowController as? WorkspaceWindowController)?.filesSidebarController }
+	var text: String {
+		get { textView?.string ?? "" }
+		set { textView?.string = newValue }
+	}
+
+	override func performClose(_ sender: Any?)
+	{
+		if let document = session.activeDocument { session.requestClose(document) }
+		else { super.performClose(sender) }
+	}
+
+	override func validateMenuItem(_ item: NSMenuItem) -> Bool
+	{
+		if item.action == #selector(toggleSidebar(_:)) {
+			item.title = documentSplitViewController?.splitViewItems.first?.isCollapsed == true ? "Show Sidebar" : "Hide Sidebar"
+			return true
+		}
+		if item.action == #selector(toggleLineNumbers(_:)) { item.title = textView?.lineNumbersVisible == true ? "Hide Line Numbers" : "Show Line Numbers" }
+		if item.action == #selector(toggleShowInvisibles(_:)) { item.title = textView?.showsInvisibleCharacters == true ? "Hide Invisible Characters" : "Show Invisible Characters" }
+		if [#selector(toggleLineNumbers(_:)), #selector(toggleShowInvisibles(_:)), #selector(jumpToALine(_:)), #selector(copyDocumentStatToPasteboard(_:))].contains(where: { $0 == item.action }) { return editorController != nil }
+		return super.validateMenuItem(item)
+	}
+
+	@IBAction func toggleSidebar(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.toggleSidebar(sender) }
+	@IBAction func toggleLineNumbers(_ sender: Any?) { editorController?.toggleLineNumbers(sender) }
+	@IBAction func toggleShowInvisibles(_ sender: Any?) { editorController?.toggleShowInvisibles(sender) }
+	@IBAction func jumpToALine(_ sender: Any?) { editorController?.jumpToALine(sender) }
+	@IBAction func copyDocumentStatToPasteboard(_ sender: Any?) { editorController?.copyDocumentStatToPasteboard(sender) }
+	func encodingDidChange(document: Document, newEncoding: String.Encoding) { editorController?.encodingDidChange(document: document, newEncoding: newEncoding) }
+}

@@ -37,17 +37,55 @@ class Document: NSDocument
 	}
 
 	private var draftPlaceholderTitle = "Untitled"
-	private(set) var editorController: DocumentEditorController?
+	private(set) var recoveryID = UUID()
+	private(set) var wasRecovered = false
+	weak var documentSession: DocumentSession?
+	private var pendingRecoveryState: DraftRecord?
+	private var session: DocumentSession { documentSession ?? .shared }
+	private(set) var editorController: EditorViewController?
 	private(set) var isSessionClosed = false
 
-	func prepareEditor() -> DocumentEditorController
+	func prepareEditor() -> EditorViewController
 	{
 		if let editor = editorController { return editor }
-		let editor = DocumentEditorController(nibName: "Document", bundle: Bundle.main)
+		let editor = EditorViewController(nibName: "Editor", bundle: Bundle.main)
 		editorController = editor
 		editor.setup(self)
 		sendDataToWindow()
+		if let state = pendingRecoveryState {
+			editor.restoreRecoveryViewState(state)
+			pendingRecoveryState = nil
+		}
 		return editor
+	}
+
+
+	func recoveryRecord() -> DraftRecord
+	{
+		let selection = editorController?.textView.selectedRange() ?? NSRange(location: pendingRecoveryState?.selectionLocation ?? 0, length: pendingRecoveryState?.selectionLength ?? 0)
+		let origin = editorController?.textView.enclosingScrollView?.contentView.bounds.origin
+		return DraftRecord(version: 1, id: recoveryID, text: editorController?.text ?? loadedString ?? "",
+			placeholderTitle: draftPlaceholderTitle, encoding: usedEncoding.rawValue, fileURL: fileURL,
+			isEdited: isDocumentEdited, selectionLocation: selection.location, selectionLength: selection.length,
+			scrollX: Double(origin?.x ?? CGFloat(pendingRecoveryState?.scrollX ?? 0)),
+			scrollY: Double(origin?.y ?? CGFloat(pendingRecoveryState?.scrollY ?? 0)), updatedAt: Date())
+	}
+
+	static func recover(_ record: DraftRecord, in session: DocumentSession) -> Document
+	{
+		let document = Document()
+		document.documentSession = session
+		document.recoveryID = record.id
+		document.wasRecovered = true
+		document.loadedString = record.text
+		document.usedEncoding = String.Encoding(rawValue: record.encoding)
+		document.draftPlaceholderTitle = record.placeholderTitle
+		document.pendingRecoveryState = record
+		document.fileType = "public.plain-text"
+		document.fileURL = record.fileURL
+		document.updateDraftDisplayName()
+		if record.isEdited { document.updateChangeCount(.changeDone) }
+		return document
 	}
 
 	func setDraftPlaceholderTitle(_ title: String)
@@ -59,7 +97,7 @@ class Document: NSDocument
 	func updateDraftDisplayName()
 	{
 		guard fileURL == nil, !isSessionClosed else { return }
-		let prefix = String((editorController?.text ?? loadedString ?? "").prefix(15))
+		let prefix = (editorController?.text ?? loadedString ?? "").prefix(15).map { $0.isNewline ? " " : String($0) }.joined()
 		let title = prefix.isEmpty ? draftPlaceholderTitle : prefix
 		guard displayName != title else { return }
 		displayName = title
@@ -69,29 +107,43 @@ class Document: NSDocument
 
 	override func makeWindowControllers()
 	{
-		DocumentSession.shared.activate(self, show: false)
+		session.activate(self, show: false)
 	}
 
-	override func showWindows() { DocumentSession.shared.activate(self) }
+	override func showWindows() { session.activate(self) }
 
 	override var windowForSheet: NSWindow?
 	{
 		guard !isSessionClosed else { return nil }
-		DocumentSession.shared.activate(self, show: false)
-		return DocumentSession.shared.windowController.window
+		session.activate(self, show: false)
+		return session.windowController.window
 	}
 
 	override func canClose(withDelegate delegate: Any, shouldClose: Selector?, contextInfo: UnsafeMutableRawPointer?)
 	{
-		DocumentSession.shared.activate(self)
-		super.canClose(withDelegate: delegate, shouldClose: shouldClose, contextInfo: contextInfo)
+		guard session.isRecoveryEnabled else {
+			session.activate(self)
+			super.canClose(withDelegate: delegate, shouldClose: shouldClose, contextInfo: contextInfo)
+			return
+		}
+		var mayClose = true
+		do { try session.persistForClose(self) }
+		catch { NSApp.presentError(error); mayClose = false }
+		// AppKit's close-all flow uses this typed Objective-C delegate callback.
+		if let selector = shouldClose, let receiver = delegate as? NSObject, receiver.responds(to: selector) {
+			typealias CloseCallback = @convention(c) (AnyObject, Selector, NSDocument, Bool, UnsafeMutableRawPointer?) -> Void
+			let callback = unsafeBitCast(receiver.method(for: selector), to: CloseCallback.self)
+			callback(receiver, selector, self, mayClose, contextInfo)
+		}
 	}
 
 	override func close()
 	{
 		guard !isSessionClosed else { return }
+		do { try session.persistForClose(self) }
+		catch { NSApp.presentError(error); return }
 		isSessionClosed = true
-		DocumentSession.shared.remove(self)
+		session.remove(self)
 		super.close()
 		editorController?.textView.textStorageObserver = nil
 		editorController?.textView.invisiblesLayoutManager?.editorLayoutManagerDataSource = nil
@@ -112,12 +164,12 @@ class Document: NSDocument
 			if let url = fileURL { displayName = url.lastPathComponent }
 			// AppKit records the recent URL after assigning it during open/save.
 			DispatchQueue.main.async {
-				NotificationCenter.default.post(name: RecentFilesSidebarController.historyDidChange, object: nil)
+				NotificationCenter.default.post(name: FilesSidebarController.historyDidChange, object: nil)
 			}
 		}
 	}
 
-	var window: DocumentWindow? { DocumentSession.shared.activeDocument === self ? DocumentSession.shared.windowController.window as? DocumentWindow : nil }
+	var window: WorkspaceWindow? { session.activeDocument === self ? session.windowController.window as? WorkspaceWindow : nil }
 
 	var encoding: String.Encoding
 	{
@@ -129,7 +181,7 @@ class Document: NSDocument
 
 	override class var autosavesInPlace: Bool
 	{
-		return true
+		return false
 	}
 
 	override var shouldRunSavePanelWithAccessoryView: Bool
