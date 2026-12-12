@@ -14,7 +14,7 @@ class MetricsTextStorage: ConcreteTextStorage
 
 	private var _isUpdatingMetrics = false
 
-	var observer: TextStorageObserver? = nil
+	weak var observer: TextStorageObserver? = nil
 
 	var metrics: StringMetrics
 	{
@@ -28,7 +28,7 @@ class MetricsTextStorage: ConcreteTextStorage
 
 	override func replaceCharacters(in range: NSRange, with str: String)
 	{
-		let stringLength = (string as NSString).length
+		let stringLength = length
 		let delta = (str as NSString).length - range.length
 		let testRange = range.expanding(byEncapsulating: 1, maxLength: stringLength)
 
@@ -41,12 +41,12 @@ class MetricsTextStorage: ConcreteTextStorage
 			observer.textStorageWillUpdateMetrics(self)
 		}
 
-		let stringBeforeChange = attributedSubstring(from: testRange).string
+		let stringBeforeChange = testRange.length > 0 ? mutableString.substring(with: testRange) : ""
 
 		super.replaceCharacters(in: range, with: str)
 
 		let rangeAfterChange = testRange.expanding(by: delta).meaningfulRange
-		let stringAfterChange = (stringLength + delta) > 0 ? attributedSubstring(from: rangeAfterChange).string : ""
+		let stringAfterChange = (stringLength + delta) > 0 && rangeAfterChange.length > 0 ? mutableString.substring(with: rangeAfterChange) : ""
 
 		DispatchQueue.global(qos: .utility).async
 			{
@@ -68,7 +68,7 @@ class MetricsTextStorage: ConcreteTextStorage
 	}
 }
 
-protocol TextStorageObserver
+protocol TextStorageObserver: AnyObject
 {
 	func textStorageWillUpdateMetrics(_ textStorage: MetricsTextStorage)
 	func textStorage(_ textStorage: MetricsTextStorage, didUpdateMetrics: StringMetrics, fromOldMetrics: StringMetrics)

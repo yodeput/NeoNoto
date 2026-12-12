@@ -23,12 +23,6 @@
             <subviews>
                 <textField toolTip="Characters Count" horizontalHuggingPriority="251" verticalHuggingPriority="750" tag="1" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="mrh-Kr-J6d">
                     <rect key="frame" x="8" y="4" width="27" height="17"/>
-                    <ciFilter key="compositingFilter" name="CISourceOverCompositing">
-                        <configuration>
-                            <null key="inputBackgroundImage"/>
-                            <null key="inputImage"/>
-                        </configuration>
-                    </ciFilter>
                     <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="c: 0" id="ZC5-zF-xs6">
                         <font key="font" metaFont="system"/>
                         <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
@@ -38,12 +32,6 @@
                 </textField>
                 <textField toolTip="Words Count" horizontalHuggingPriority="251" verticalHuggingPriority="750" tag="2" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="cpK-bR-epy">
                     <rect key="frame" x="43" y="4" width="30" height="17"/>
-                    <ciFilter key="compositingFilter" name="CISourceOverCompositing">
-                        <configuration>
-                            <null key="inputBackgroundImage"/>
-                            <null key="inputImage"/>
-                        </configuration>
-                    </ciFilter>
                     <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="w: 0" id="buX-JF-wRa">
                         <font key="font" metaFont="system"/>
                         <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
@@ -53,12 +41,6 @@
                 </textField>
                 <textField toolTip="Lines Count" wantsLayer="YES" horizontalHuggingPriority="251" verticalHuggingPriority="750" tag="3" allowsCharacterPickerTouchBarItem="NO" translatesAutoresizingMaskIntoConstraints="NO" id="mwp-cw-wz0">
                     <rect key="frame" x="81" y="4" width="23" height="17"/>
-                    <ciFilter key="compositingFilter" name="CISourceOverCompositing">
-                        <configuration>
-                            <null key="inputBackgroundImage"/>
-                            <null key="inputImage"/>
-                        </configuration>
-                    </ciFilter>
                     <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="l: 0" id="gTE-n1-MSb">
                         <font key="font" metaFont="system"/>
                         <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
@@ -71,12 +53,6 @@
                     <constraints>
                         <constraint firstAttribute="height" constant="17" id="bq0-QP-dDF"/>
                     </constraints>
-                    <ciFilter key="compositingFilter" name="CISourceOverCompositing">
-                        <configuration>
-                            <null key="inputBackgroundImage"/>
-                            <null key="inputImage"/>
-                        </configuration>
-                    </ciFilter>
                     <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" title="Unicode (UTF-8)" id="0g4-Rv-pF4">
                         <font key="font" metaFont="system"/>
                         <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>

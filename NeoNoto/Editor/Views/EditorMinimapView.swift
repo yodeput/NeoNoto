@@ -165,7 +165,12 @@ final class EditorMinimapView: NSView
 	private var syntaxPalette: SyntaxPalette = LightEditorTheme().syntaxPalette
 	private var isDarkTheme = false
 
-	private var tileCache: [Int: NSImage] = [:]
+	private let tileCache: NSCache<NSNumber, NSImage> = {
+		let cache = NSCache<NSNumber, NSImage>()
+		cache.countLimit = 12
+		cache.totalCostLimit = 16 * 1024 * 1024
+		return cache
+	}()
 	private var cachedTileWidthPoints: CGFloat = 0
 	private var cachedBackingScale: CGFloat = 0
 
@@ -219,10 +224,14 @@ final class EditorMinimapView: NSView
 				self?.handleModifierFlagsChanged(event)
 				return event
 			}
+			if !isHidden && !hasSnapshot
+			{
+				textView?.refreshSyntaxHighlighting()
+			}
 		}
 		else
 		{
-			hideHoverState()
+			releaseMemoryForHiddenState()
 		}
 	}
 
@@ -290,7 +299,18 @@ final class EditorMinimapView: NSView
 
 	func invalidateTiles()
 	{
-		tileCache.removeAll(keepingCapacity: true)
+		tileCache.removeAllObjects()
+	}
+
+	func releaseMemoryForHiddenState()
+	{
+		hideHoverState()
+		invalidateTiles()
+		if hasSnapshot || !snapshot.lines.isEmpty {
+			snapshot = .empty
+			hasSnapshot = false
+			findMatchLines = []
+		}
 	}
 
 	// MARK: - Geometry & Scroll Mapping
@@ -474,8 +494,16 @@ final class EditorMinimapView: NSView
 			let destRect = NSRect(x: bounds.minX, y: tileY, width: bounds.width, height: tileHeight)
 			guard destRect.intersects(trackClip) else { continue }
 
-			let image = tileCache[tileIndex] ?? renderTile(tileIndex: tileIndex, scale: scale)
-			tileCache[tileIndex] = image
+			let cacheKey = NSNumber(value: tileIndex)
+			let image: NSImage
+			if let cached = tileCache.object(forKey: cacheKey) {
+				image = cached
+			} else {
+				let rendered = renderTile(tileIndex: tileIndex, scale: scale)
+				let pixelCost = max(1, Int(ceil(bounds.width * scale))) * max(1, Int(ceil(tileHeight * scale))) * 4
+				tileCache.setObject(rendered, forKey: cacheKey, cost: pixelCost)
+				image = rendered
+			}
 			image.draw(in: destRect, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: nil)
 		}
 	}

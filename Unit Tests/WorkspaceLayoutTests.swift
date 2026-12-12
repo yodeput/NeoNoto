@@ -918,12 +918,18 @@ final class WorkspaceLayoutTests: XCTestCase
 			window.contentView?.layoutSubtreeIfNeeded()
 			XCTAssertEqual(editor.string, text)
 			let card = try XCTUnwrap(pane.superview as? BackgroundView)
-			let panel = try XCTUnwrap(card.superview)
-			XCTAssertEqual(card.frame.minX, 4, accuracy: 0.5)
-			XCTAssertEqual(panel.bounds.maxX - card.frame.maxX, 4, accuracy: 0.5)
-			XCTAssertEqual(card.frame.minY, 4, accuracy: 0.5)
-			XCTAssertEqual(panel.bounds.maxY - card.frame.maxY, 4, accuracy: 0.5)
+			let shadow = try XCTUnwrap(card.superview as? FloatingCardShadowView)
+			let panel = try XCTUnwrap(shadow.superview)
+			let inset = EditorPanelController.cardInset
+			XCTAssertEqual(shadow.frame.minX, inset, accuracy: 0.5)
+			XCTAssertEqual(panel.bounds.maxX - shadow.frame.maxX, inset, accuracy: 0.5)
+			XCTAssertEqual(shadow.frame.minY, inset, accuracy: 0.5)
+			XCTAssertEqual(panel.bounds.maxY - shadow.frame.maxY, inset, accuracy: 0.5)
 			XCTAssertTrue(card.matchesContainerCornerRadius)
+			XCTAssertTrue(card.showsFloatingBorder)
+			XCTAssertGreaterThan(card.layer?.borderWidth ?? 0, 0)
+			XCTAssertEqual(shadow.layer?.masksToBounds, false)
+			XCTAssertGreaterThan(shadow.layer?.shadowOpacity ?? 0, 0)
 			XCTAssertGreaterThanOrEqual(card.layer?.cornerRadius ?? 0, 10)
 			XCTAssertEqual(card.layer?.cornerCurve, .continuous)
 			XCTAssertTrue(editor.enclosingScrollView?.isDescendant(of: pane) == true)
@@ -1002,9 +1008,11 @@ final class WorkspaceLayoutTests: XCTestCase
 				XCTAssertEqual(window.frame.width, width, accuracy: 0.5)
 				XCTAssertEqual(content.bounds.width, width, accuracy: 0.5)
 				let card = session.windowController.editorPanelController.cardView
-				let panel = try XCTUnwrap(card.superview)
-				XCTAssertEqual(card.frame.minX, 4, accuracy: 0.5)
-				XCTAssertEqual(panel.bounds.maxX - card.frame.maxX, 4, accuracy: 0.5)
+				let shadow = session.windowController.editorPanelController.cardShadowView
+				let panel = try XCTUnwrap(shadow.superview)
+				let inset = EditorPanelController.cardInset
+				XCTAssertEqual(shadow.frame.minX, inset, accuracy: 0.5)
+				XCTAssertEqual(panel.bounds.maxX - shadow.frame.maxX, inset, accuracy: 0.5)
 				let inner = session.windowController.editorPanelController
 				XCTAssertTrue(inner.headerView.isDescendant(of: card))
 				XCTAssertEqual(inner.headerView.convert(inner.headerView.bounds, to: card).maxY, card.bounds.maxY, accuracy: 0.5, "The inner header must start at the top of the card at these widths.")
@@ -1781,5 +1789,204 @@ struct RightInspectorTests
 		info.minimapCheckbox.state = initialMinimap ? .off : .on
 		info.minimapCheckbox.sendAction(info.minimapCheckbox.action, to: info.minimapCheckbox.target)
 		#expect(Preferences.instance.showsMinimap == !initialMinimap)
+	}
+}
+
+@Suite("Workspace auto-expand height", .serialized)
+@MainActor
+struct WorkspaceAutoExpandHeightTests
+{
+	@Test func longTextExpandsWindowHeightWithinScreenAndRespectsManualResize() throws
+	{
+		let session = DocumentSession()
+		let shortDoc = Document()
+		shortDoc.fileType = "public.plain-text"
+		let longDoc = Document()
+		longDoc.fileType = "public.plain-text"
+		let workspace = session.windowController
+		let window = try #require(workspace.window)
+		defer {
+			for document in [shortDoc, longDoc] {
+				document.updateChangeCount(.changeCleared)
+				document.close()
+			}
+			window.orderOut(nil)
+		}
+
+		let initialFrame = NSRect(x: 120, y: 200, width: 820, height: 700)
+		window.setFrame(initialFrame, display: true)
+		session.showWindow()
+
+		// Short text should keep the window height unchanged.
+		shortDoc.prepareEditor().textView.string = "Short note\nOnly two lines."
+		session.activate(shortDoc, show: false)
+		#expect(abs(window.frame.height - initialFrame.height) < 1)
+
+		// Long text should expand the window height downward while clamping to the visible screen.
+		longDoc.prepareEditor().textView.string = (1...140).map { "Line \($0): auto-expand height verification." }.joined(separator: "\n")
+		session.activate(longDoc, show: false)
+
+		let visibleFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+		if let visibleFrame, visibleFrame.height - 24 > initialFrame.height + 1 {
+			#expect(window.frame.height > initialFrame.height)
+			#expect(window.frame.height <= visibleFrame.height - 24 + 1)
+			#expect(window.frame.minY >= visibleFrame.minY + 11)
+			#expect(window.frame.maxY <= visibleFrame.maxY - 11)
+		}
+
+		// Simulate a user manually resizing the window height shorter; further edits must not re-expand it.
+		let manualHeight: CGFloat = 700
+		workspace.windowWillStartLiveResize(Notification(name: NSWindow.willStartLiveResizeNotification, object: window))
+		var resizedFrame = window.frame
+		resizedFrame.size.height = manualHeight
+		window.setFrame(resizedFrame, display: true)
+		workspace.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
+
+		let editor = longDoc.prepareEditor()
+		editor.textView.string += "\n" + (141...220).map { "Extra line \($0)" }.joined(separator: "\n")
+		editor.textDidChange(Notification(name: NSText.didChangeNotification, object: editor.textView))
+		#expect(abs(window.frame.height - manualHeight) < 1)
+	}
+}
+
+@Suite("Tier 1 & 2 features", .serialized)
+@MainActor
+struct TierOneAndTwoFeatureTests
+{
+	@Test func lineEndingDetectionAndConversion()
+	{
+		#expect(LineEnding.detect(in: "a\nb\nc") == (.lf, false))
+		#expect(LineEnding.detect(in: "a\r\nb\r\nc") == (.crlf, false))
+		#expect(LineEnding.detect(in: "a\rb\rc") == (.cr, false))
+		#expect(LineEnding.detect(in: "a\r\nb\nc").isMixed == true)
+		#expect(LineEnding.lf.converting("a\r\nb\rc") == "a\nb\nc")
+		#expect(LineEnding.crlf.converting("a\nb\nc") == "a\r\nb\r\nc")
+		#expect(LineEnding.cr.converting("a\r\nb\nc") == "a\rb\rc")
+	}
+
+	@Test func matchingBracketRangesFindsNestedPairs()
+	{
+		let text = "func foo(a: [Int]) { return (a[0]) }"
+		let pair = EditorView.matchingBracketRanges(in: text, cursorLocation: 8)
+		#expect(pair?.0 == NSRange(location: 8, length: 1))
+		#expect(pair?.1 == NSRange(location: 17, length: 1))
+
+		let closingPair = EditorView.matchingBracketRanges(in: text, cursorLocation: 18)
+		#expect(closingPair?.0 == NSRange(location: 17, length: 1))
+		#expect(closingPair?.1 == NSRange(location: 8, length: 1))
+
+		#expect(EditorView.matchingBracketRanges(in: "unmatched (", cursorLocation: 10) == nil)
+	}
+
+	@Test func lineEditingCommandsTransformTextWithUndo()
+	{
+		let editor = EditorView()
+		editor.string = "alpha\nbeta\ngamma"
+		editor.setSelectedRange(NSRange(location: 6, length: 0)) // on "beta"
+
+		editor.moveLinesUp(nil)
+		#expect(editor.string == "beta\nalpha\ngamma")
+
+		editor.moveLinesDown(nil)
+		#expect(editor.string == "alpha\nbeta\ngamma")
+
+		editor.setSelectedRange(NSRange(location: 0, length: 0))
+		editor.duplicateLines(nil)
+		#expect(editor.string == "alpha\nalpha\nbeta\ngamma")
+
+		editor.setSelectedRange(NSRange(location: 0, length: (editor.string as NSString).length))
+		editor.deduplicateSelectedLines(nil)
+		#expect(editor.string == "alpha\nbeta\ngamma")
+
+		editor.string = "zebra\nalpha\nmiddle"
+		editor.setSelectedRange(NSRange(location: 0, length: (editor.string as NSString).length))
+		editor.sortSelectedLines(nil)
+		#expect(editor.string == "alpha\nmiddle\nzebra")
+
+		editor.string = "line one   \nline two\t\n"
+		editor.trimTrailingWhitespace(nil)
+		#expect(editor.string == "line one\nline two\n")
+
+		editor.syntaxLanguage = .swift
+		editor.string = "let x = 1\nlet y = 2"
+		editor.setSelectedRange(NSRange(location: 0, length: (editor.string as NSString).length))
+		editor.toggleComment(nil)
+		#expect(editor.string == "// let x = 1\n// let y = 2")
+		editor.toggleComment(nil)
+		#expect(editor.string == "let x = 1\nlet y = 2")
+	}
+
+	@Test func quickOpenFuzzyScoreRanksMatches() throws
+	{
+		let exact = try #require(QuickOpenItem.fuzzyScore(query: "Document.swift", target: "Document.swift"))
+		let prefix = try #require(QuickOpenItem.fuzzyScore(query: "Doc", target: "Document.swift"))
+		let subseq = try #require(QuickOpenItem.fuzzyScore(query: "ds", target: "Document.swift"))
+		#expect(exact > prefix)
+		#expect(prefix > subseq)
+		#expect(QuickOpenItem.fuzzyScore(query: "xyz", target: "Document.swift") == nil)
+	}
+
+	@Test func findSidebarSearchesAcrossOpenFilesAndActivatesTarget() throws
+	{
+		let first = Document()
+		first.fileType = "public.plain-text"
+		first.fileURL = URL(fileURLWithPath: "/tmp/NeoNoto-open-find-1.txt")
+		let second = Document()
+		second.fileType = "public.plain-text"
+		second.fileURL = URL(fileURLWithPath: "/tmp/NeoNoto-open-find-2.txt")
+		defer {
+			for doc in [first, second] {
+				doc.fileURL = nil
+				doc.updateChangeCount(.changeCleared)
+				doc.close()
+			}
+		}
+		first.prepareEditor().textView.string = "first file\nneedle one"
+		second.prepareEditor().textView.string = "second file\nneedle two\nneedle three"
+
+		var activated: Document?
+		let panel = FindReplaceSidebarController()
+		panel.editorProvider = { first.editorController?.textView }
+		panel.documentsProvider = { [first, second] }
+		panel.activateDocumentHandler = { activated = $0 }
+		_ = panel.view
+
+		panel.setSearchScope(.openFiles)
+		panel.findField.stringValue = "needle"
+		panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: panel.findField))
+
+		// 2 file headers + 3 match rows = 5 total rows.
+		#expect(panel.matchItems.count == 3)
+		#expect(panel.resultRows.count == 5)
+
+		// Row 3 is the first match inside `second` (0: header1, 1: match1, 2: header2, 3: match2).
+		panel.resultsTableView.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
+		panel.selectMatchRow(nil)
+		#expect(activated === second)
+		#expect(second.editorController?.textView.selectedRange() == panel.matchItems[1].range)
+	}
+
+	@Test func sessionStateStoreRoundTripsWorkspaceState() throws
+	{
+		let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: directory) }
+
+		let store = SessionStateStore(directory: directory)
+		let sample = WorkspaceSessionState(
+			version: 1,
+			openFilePaths: ["/tmp/alpha.txt", "/tmp/beta.swift"],
+			activeFilePath: "/tmp/beta.swift",
+			activeDraftID: nil,
+			leftSidebarCollapsed: true,
+			rightSidebarCollapsed: false,
+			rightInspectorTab: 1,
+			fileViewStates: [
+				"/tmp/beta.swift": WorkspaceSessionState.FileViewState(selectionLocation: 12, selectionLength: 4, scrollX: 0, scrollY: 48)
+			]
+		)
+		try store.save(sample)
+		let loaded = try #require(store.load())
+		#expect(loaded == sample)
 	}
 }

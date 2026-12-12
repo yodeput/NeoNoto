@@ -18,9 +18,58 @@
 
 import Cocoa
 
+enum LineEnding: String, CaseIterable
+{
+	case lf = "LF"
+	case crlf = "CRLF"
+	case cr = "CR"
+
+	var sequence: String
+	{
+		switch self {
+		case .lf: return "\n"
+		case .crlf: return "\r\n"
+		case .cr: return "\r"
+		}
+	}
+
+	var displayName: String
+	{
+		switch self {
+		case .lf: return "LF (macOS / Unix)"
+		case .crlf: return "CRLF (Windows)"
+		case .cr: return "CR (Classic Mac)"
+		}
+	}
+
+	static func detect(in text: String) -> (ending: LineEnding, isMixed: Bool)
+	{
+		let hasCRLF = text.contains("\r\n")
+		let stripped = hasCRLF ? text.replacingOccurrences(of: "\r\n", with: "") : text
+		let hasLF = stripped.contains("\n")
+		let hasCR = stripped.contains("\r")
+		let count = (hasCRLF ? 1 : 0) + (hasLF ? 1 : 0) + (hasCR ? 1 : 0)
+		if count > 1 {
+			return (hasCRLF ? .crlf : (hasLF ? .lf : .cr), true)
+		}
+		if hasCRLF { return (.crlf, false) }
+		if hasCR { return (.cr, false) }
+		return (.lf, false)
+	}
+
+	func converting(_ text: String) -> String
+	{
+		let normalized = text
+			.replacingOccurrences(of: "\r\n", with: "\n")
+			.replacingOccurrences(of: "\r", with: "\n")
+		if self == .lf { return normalized }
+		return normalized.replacingOccurrences(of: "\n", with: sequence)
+	}
+}
+
 class EncodingTool
 {
-	private static let supportedEncodings: [String.Encoding] =
+	static let supportedEncodings: [String.Encoding] =
 	{
 		var encodings: [String.Encoding] = [
 			.ascii,

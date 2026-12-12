@@ -32,6 +32,7 @@ class Document: NSDocument
 	{
 	    super.init()
 		hasUndoManager = true
+		undoManager?.levelsOfUndo = 200
 
 		// Add your subclass-specific initialization here.
 	}
@@ -41,9 +42,17 @@ class Document: NSDocument
 	private(set) var wasRecovered = false
 	weak var documentSession: DocumentSession?
 	private var pendingRecoveryState: DraftRecord?
+	private(set) var pendingSessionViewState: (selectionLocation: Int, selectionLength: Int, scrollX: Double, scrollY: Double)?
 	private var session: DocumentSession { documentSession ?? .shared }
 	private(set) var editorController: EditorViewController?
 	private(set) var isSessionClosed = false
+	private var fileWatcher: FileWatcher?
+	private(set) var hasExternalDiskChanges = false
+
+	func setPendingSessionViewState(selectionLocation: Int, selectionLength: Int, scrollX: Double, scrollY: Double)
+	{
+		pendingSessionViewState = (selectionLocation, selectionLength, scrollX, scrollY)
+	}
 
 	func prepareEditor() -> EditorViewController
 	{
@@ -55,6 +64,14 @@ class Document: NSDocument
 		if let state = pendingRecoveryState {
 			editor.restoreRecoveryViewState(state)
 			pendingRecoveryState = nil
+		} else if let viewState = pendingSessionViewState {
+			editor.restoreSessionViewState(
+				selectionLocation: viewState.selectionLocation,
+				selectionLength: viewState.selectionLength,
+				scrollX: viewState.scrollX,
+				scrollY: viewState.scrollY
+			)
+			pendingSessionViewState = nil
 		}
 		return editor
 	}
@@ -86,6 +103,16 @@ class Document: NSDocument
 		document.updateDraftDisplayName()
 		if record.isEdited { document.updateChangeCount(.changeDone) }
 		return document
+	}
+
+	var currentText: String
+	{
+		editorController?.text ?? loadedString ?? ""
+	}
+
+	var isDraftEmpty: Bool
+	{
+		currentText.isEmpty
 	}
 
 	func setDraftPlaceholderTitle(_ title: String)
@@ -142,6 +169,9 @@ class Document: NSDocument
 		guard !isSessionClosed else { return }
 		do { try session.persistForClose(self) }
 		catch { NSApp.presentError(error); return }
+		fileWatcher?.stop()
+		fileWatcher = nil
+		hasExternalDiskChanges = false
 		isSessionClosed = true
 		session.remove(self)
 		super.close()
@@ -163,6 +193,7 @@ class Document: NSDocument
 		{
 			if let url = fileURL { displayName = url.lastPathComponent }
 			editorController?.textView.documentURL = fileURL
+			configureFileWatcher(for: fileURL)
 			// AppKit records the recent URL after assigning it during open/save.
 			DispatchQueue.main.async {
 				NotificationCenter.default.post(name: FilesSidebarController.historyDidChange, object: nil)
@@ -170,11 +201,112 @@ class Document: NSDocument
 		}
 	}
 
+	private func configureFileWatcher(for url: URL?)
+	{
+		fileWatcher?.stop()
+		fileWatcher = nil
+		hasExternalDiskChanges = false
+		guard let url, url.isFileURL, !isSessionClosed else { return }
+		fileWatcher = FileWatcher(url: url) { [weak self] in
+			self?.handleExternalFileChange()
+		}
+	}
+
+	func handleExternalFileChange()
+	{
+		guard !isSessionClosed, let url = fileURL, FileManager.default.fileExists(atPath: url.path) else { return }
+		guard let (diskString, diskEncoding) = EncodingTool.loadStringFromURL(url) else { return }
+		let currentText = editorController?.text ?? loadedString ?? ""
+		if diskString == currentText && diskEncoding == usedEncoding {
+			if hasExternalDiskChanges {
+				hasExternalDiskChanges = false
+				NotificationCenter.default.post(name: DocumentSession.stateDidChange, object: self)
+			}
+			return
+		}
+		if isDocumentEdited {
+			hasExternalDiskChanges = true
+			NotificationCenter.default.post(name: DocumentSession.stateDidChange, object: self)
+		} else {
+			applyExternalReload(text: diskString, encoding: diskEncoding)
+		}
+	}
+
+	func reloadFromDisk()
+	{
+		guard !isSessionClosed, let url = fileURL else { return }
+		guard let (diskString, diskEncoding) = EncodingTool.loadStringFromURL(url) else { return }
+		applyExternalReload(text: diskString, encoding: diskEncoding)
+	}
+
+	func dismissExternalDiskChanges()
+	{
+		guard hasExternalDiskChanges else { return }
+		hasExternalDiskChanges = false
+		NotificationCenter.default.post(name: DocumentSession.stateDidChange, object: self)
+	}
+
+	private func applyExternalReload(text: String, encoding: String.Encoding)
+	{
+		let previousSelection = editorController?.textView.selectedRange()
+		let previousOrigin = editorController?.textView.enclosingScrollView?.contentView.bounds.origin
+		usedEncoding = encoding
+		hasExternalDiskChanges = false
+		if let editor = editorController {
+			undoManager?.disableUndoRegistration()
+			editor.text = text
+			undoManager?.enableUndoRegistration()
+			editor.encodingDidChange(document: self, newEncoding: encoding)
+			if let sel = previousSelection {
+				let len = (text as NSString).length
+				let clampedLoc = min(sel.location, len)
+				let clampedLen = min(sel.length, max(0, len - clampedLoc))
+				editor.textView.setSelectedRange(NSRange(location: clampedLoc, length: clampedLen))
+			}
+			if let origin = previousOrigin, let scroll = editor.textView.enclosingScrollView {
+				scroll.contentView.scroll(to: origin)
+				scroll.reflectScrolledClipView(scroll.contentView)
+			}
+		} else {
+			loadedString = text
+		}
+		updateChangeCount(.changeCleared)
+	}
+
 	var window: WorkspaceWindow? { session.activeDocument === self ? session.windowController.window as? WorkspaceWindow : nil }
 
 	var encoding: String.Encoding
 	{
 		return usedEncoding
+	}
+
+	func setEncoding(_ newEncoding: String.Encoding)
+	{
+		guard usedEncoding != newEncoding else { return }
+		usedEncoding = newEncoding
+		editorController?.encodingDidChange(document: self, newEncoding: newEncoding)
+		if fileURL != nil {
+			updateChangeCount(.changeDone)
+		} else {
+			NotificationCenter.default.post(name: DocumentSession.stateDidChange, object: self)
+		}
+	}
+
+	func convertLineEndings(to target: LineEnding)
+	{
+		guard let editor = editorController?.textView, let storage = editor.textStorage else { return }
+		let current = editor.string
+		let converted = target.converting(current)
+		guard converted != current else { return }
+		let fullRange = NSRange(location: 0, length: (current as NSString).length)
+		editor.breakUndoCoalescing()
+		editor.undoManager?.beginUndoGrouping()
+		defer { editor.undoManager?.endUndoGrouping() }
+		guard editor.shouldChangeText(in: fullRange, replacementString: converted) else { return }
+		storage.replaceCharacters(in: fullRange, with: converted)
+		editor.didChangeText()
+		editor.undoManager?.setActionName("Convert Line Endings")
+		NotificationCenter.default.post(name: DocumentSession.stateDidChange, object: self)
 	}
 
 	// Keep new documents URL-less until the user explicitly completes Save.
@@ -222,6 +354,7 @@ class Document: NSDocument
 	override func write(to url: URL, ofType typeName: String) throws
 	{
 		let oldEncoding = self.usedEncoding
+		fileWatcher?.suppressEvents(for: 0.75)
 
 		do
 		{
@@ -237,6 +370,7 @@ class Document: NSDocument
 			{
 				try data(ofType: typeName).write(to: url)
 			}
+			hasExternalDiskChanges = false
 		}
 		catch let error
 		{

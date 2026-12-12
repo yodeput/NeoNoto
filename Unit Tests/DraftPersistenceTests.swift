@@ -82,25 +82,37 @@ final class DraftPersistenceTests: XCTestCase
 		XCTAssertNotEqual(first.recoveryID, second.recoveryID)
 	}
 
-	func testCloseKeepsDraftUntilExplicitDeletion() throws
+	func testClosingEmptyDraftDiscardsImmediatelyAndNonEmptyDraftResolvesInOneStep() throws
 	{
 		let store = try makeStore()
 		let session = DocumentSession()
 		try session.startRecovery(using: store)
 		defer { cleanUp(session) }
-		let document = draft(in: session, text: "Keep after Close")
-		let id = document.recoveryID
-		session.requestClose(document)
+
+		// Empty draft closes and discards immediately without leaving a ghost row.
+		let emptyDraft = Document()
+		emptyDraft.fileType = "public.plain-text"
+		session.activate(emptyDraft, show: false)
+		session.requestClose(emptyDraft)
+		XCTAssertTrue(emptyDraft.isSessionClosed)
+		XCTAssertTrue(session.documents.isEmpty)
+		XCTAssertTrue(session.recoveredDocuments.isEmpty)
+		XCTAssertTrue(try store.load().isEmpty)
+
+		// Non-empty draft: Cancel keeps it open, Delete Draft removes it in one step.
+		let document = draft(in: session, text: "Keep or delete")
+		try session.flushRecovery()
+		XCTAssertEqual(try store.load().count, 1)
+
+		session.resolveDraftClose(document, choice: .cancel)
+		XCTAssertFalse(document.isSessionClosed)
+		XCTAssertEqual(session.documents.count, 1)
+		XCTAssertEqual(document.prepareEditor().textView.string, "Keep or delete")
+
+		session.resolveDraftClose(document, choice: .delete)
 		XCTAssertTrue(document.isSessionClosed)
 		XCTAssertTrue(session.documents.isEmpty)
-		let archived = try XCTUnwrap(session.recoveredDocuments.first)
-		XCTAssertEqual(archived.recoveryID, id)
-		XCTAssertEqual(try store.load().first?.text, "Keep after Close")
-		session.activate(archived, show: false)
-		XCTAssertEqual(archived.prepareEditor().textView.string, "Keep after Close")
-		try session.deleteDraft(archived)
 		XCTAssertTrue(session.recoveredDocuments.isEmpty)
-		XCTAssertTrue(session.documents.isEmpty)
 		XCTAssertTrue(try store.load().isEmpty)
 	}
 
@@ -157,6 +169,27 @@ final class DraftPersistenceTests: XCTestCase
 		XCTAssertFalse(unsaved.isSessionClosed)
 		XCTAssertTrue(unsaved.isDocumentEdited)
 		XCTAssertEqual(unsaved.prepareEditor().textView.string, "Do not lose me")
+	}
+
+	func testClosingOpenedFileMovesItToRecentFilesInsteadOfDraft() throws
+	{
+		let store = try makeStore()
+		let source = store.directoryURL.deletingLastPathComponent().appendingPathComponent("closed-file.txt")
+		try "Saved content".write(to: source, atomically: true, encoding: .utf8)
+		let session = DocumentSession()
+		try session.startRecovery(using: store)
+		defer { cleanUp(session) }
+		let document = Document()
+		try document.read(from: source, ofType: "public.plain-text")
+		document.fileURL = source
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		insert("Edited before close", into: document, replacing: NSRange(location: 0, length: 5))
+		session.requestClose(document)
+		XCTAssertTrue(document.isSessionClosed)
+		XCTAssertTrue(session.documents.isEmpty)
+		XCTAssertTrue(session.recoveredDocuments.isEmpty, "Closing a previously opened file must not keep it as a draft.")
+		XCTAssertTrue(try store.load().isEmpty)
 	}
 
 	func testDraftTitlesReplaceLineBreaksInFirstFifteenCharacters() throws

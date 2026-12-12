@@ -50,7 +50,8 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 	let newDocumentButton = NSButton()
 	let settingsButton = NSButton()
 	let scrollView = NSScrollView()
-	private let emptyLabel = NSTextField(wrappingLabelWithString: "No Recent Files")
+	private let emptyLabel = NSTextField(wrappingLabelWithString: "No Files")
+	private let emptyHintLabel = NSTextField(wrappingLabelWithString: "⌘N New · ⌘O Open")
 	private let emptyState = NSStackView()
 	private var observers: [NSObjectProtocol] = []
 
@@ -59,14 +60,13 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		let contentView = NSView()
 		view = contentView
 
-		searchField.placeholderString = "Search files…"
+		searchField.placeholderString = "Search"
 		searchField.sendsWholeSearchString = false
 		searchField.sendsSearchStringImmediately = true
+		searchField.controlSize = .regular
 		searchField.delegate = self
 		searchField.target = self
 		searchField.action = #selector(searchChanged(_:))
-        searchField.controlSize = .large
-        searchField.font = .systemFont(ofSize: 14)
 		searchField.setAccessibilityLabel("Search Files")
 
 		let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("recentFile"))
@@ -92,14 +92,17 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		scrollView.contentView.drawsBackground = false
 		scrollView.automaticallyAdjustsContentInsets = true
 
+		emptyLabel.font = .systemFont(ofSize: 13, weight: .medium)
 		emptyLabel.textColor = .secondaryLabelColor
 		emptyLabel.alignment = .center
-		let openButton = NSButton(title: "Open…", target: self, action: #selector(openDocument(_:)))
-		openButton.bezelStyle = .rounded
+		emptyHintLabel.font = .systemFont(ofSize: 11)
+		emptyHintLabel.textColor = .tertiaryLabelColor
+		emptyHintLabel.alignment = .center
 		emptyState.orientation = .vertical
-		emptyState.spacing = 8
+		emptyState.alignment = .centerX
+		emptyState.spacing = 4
 		emptyState.addArrangedSubview(emptyLabel)
-		emptyState.addArrangedSubview(openButton)
+		emptyState.addArrangedSubview(emptyHintLabel)
 
 		newDocumentButton.title = ""
 		newDocumentButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
@@ -130,8 +133,7 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 			searchField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
 			searchField.trailingAnchor.constraint(equalTo: newDocumentButton.leadingAnchor, constant: -8),
 			searchField.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-			searchField.heightAnchor.constraint(equalToConstant: 28),
-			scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 12),
+			scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 10),
 			scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			scrollView.bottomAnchor.constraint(equalTo: footerView.topAnchor),
@@ -187,14 +189,24 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 			return !openURLs.contains(key) && seen.insert(key).inserted
 		}
 		urls = history.filter { query.isEmpty || $0.lastPathComponent.localizedStandardContains(query) }
-		entries = visibleDocuments.map(Entry.document) + [.recentHeader] + urls.map(Entry.file)
+		var nextEntries = visibleDocuments.map(Entry.document)
+		if !urls.isEmpty {
+			nextEntries.append(.recentHeader)
+			nextEntries.append(contentsOf: urls.map(Entry.file))
+		}
+		entries = nextEntries
 		tableView.reloadData()
 		scrollView.tile()
 		let activeKey = activeDocument().map { $0.fileURL?.absoluteString ?? String(describing: ObjectIdentifier($0)) }
 		if let key = activeKey ?? selectedKey, let row = entries.firstIndex(where: { $0.key == key }) {
 			tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
 		} else { tableView.deselectAll(nil) }
-		emptyLabel.stringValue = history.isEmpty && opened.isEmpty ? "No Recent Files" : "No Matching Files"
+		let isCompletelyEmpty = history.isEmpty && opened.isEmpty
+		let hideTopControls = isCompletelyEmpty && query.isEmpty
+		searchField.isHidden = hideTopControls
+		newDocumentButton.isHidden = hideTopControls
+		emptyLabel.stringValue = isCompletelyEmpty ? "No Files" : "No Matching Files"
+		emptyHintLabel.isHidden = !isCompletelyEmpty
 		emptyState.isHidden = !urls.isEmpty || !visibleDocuments.isEmpty
 	}
 
@@ -247,7 +259,7 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		let cell = FileRowView()
 		let icon = NSImageView()
 		icon.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
-		icon.contentTintColor = .systemBlue
+		icon.contentTintColor = .controlAccentColor
 		let label = NSTextField(labelWithString: name)
 		label.lineBreakMode = .byTruncatingMiddle
 		label.font = .systemFont(ofSize: NSFont.systemFontSize)
@@ -262,8 +274,8 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		let closeButton = NSButton()
 		let closeTitle: String
 		switch entry {
-		case .document(let value):
-			closeTitle = openDocuments().contains(where: { $0 === value }) ? "Close" : "Delete Draft"
+		case .document:
+			closeTitle = "Close"
 		case .file:
 			closeTitle = "Remove from Recent"
 		case .recentHeader:
@@ -283,6 +295,11 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		cell.dirtyIndicator = dirty
 		cell.closeButton = closeButton
 		cell.hasUnsavedIndicator = document?.isDocumentEdited == true
+		cell.onMiddleClick = { [weak self, weak cell] in
+			guard let self, let cell else { return }
+			let row = self.tableView.row(for: cell)
+			self.closeEntry(atRow: row)
+		}
 		label.setAccessibilityLabel(document?.isDocumentEdited == true ? "\(name), unsaved changes" : name)
 		for child in [icon, label, dirty, closeButton] {
 			child.translatesAutoresizingMaskIntoConstraints = false
@@ -418,11 +435,7 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		guard entries.indices.contains(row) else { return }
 		switch entries[row] {
 		case .document(let document):
-			if openDocuments().contains(where: { $0 === document }) {
-				closeDocument(document)
-			} else {
-				deleteDraft(document)
-			}
+			closeDocument(document)
 		case .file(let url):
 			removeRecentURL(url)
 		case .recentHeader:

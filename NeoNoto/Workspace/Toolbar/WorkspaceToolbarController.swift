@@ -22,6 +22,27 @@ private final class PanelAlignmentSpacerView: NSView
 }
 
 @MainActor
+private func makeInspectorEmptyState(title: String, detail: String) -> (stack: NSStackView, titleLabel: NSTextField, detailLabel: NSTextField)
+{
+	let titleLabel = NSTextField(wrappingLabelWithString: title)
+	titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
+	titleLabel.textColor = .secondaryLabelColor
+	titleLabel.alignment = .center
+
+	let detailLabel = NSTextField(wrappingLabelWithString: detail)
+	detailLabel.font = .systemFont(ofSize: 11)
+	detailLabel.textColor = .tertiaryLabelColor
+	detailLabel.alignment = .center
+
+	let stack = NSStackView(views: [titleLabel, detailLabel])
+	stack.orientation = .vertical
+	stack.alignment = .centerX
+	stack.spacing = 4
+	stack.translatesAutoresizingMaskIntoConstraints = false
+	return (stack, titleLabel, detailLabel)
+}
+
+@MainActor
 final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegate
 {
 	private unowned let workspace: WorkspaceWindowController
@@ -30,6 +51,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	private weak var searchedDocument: Document?
 	let searchField = NSSearchField()
 	let searchPopover = NSPopover()
+	private let searchMatchLabel = NSTextField(labelWithString: "")
 	private var panelSpaceWidth: NSLayoutConstraint?
 	private weak var panelSpaceItem: NSToolbarItem?
 	private var customizationObservation: NSKeyValueObservation?
@@ -41,15 +63,22 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	{
 		self.workspace = workspace
 		super.init()
-		searchField.placeholderString = "Find in Document"
+		searchField.placeholderString = "Find"
 		searchField.setAccessibilityLabel("Find in Document")
+		searchField.controlSize = .regular
 		searchField.delegate = self
 		searchField.target = self
 		searchField.action = #selector(findNext(_:))
 		searchField.sendsWholeSearchString = true
-		searchField.sendsSearchStringImmediately = false
+		searchField.sendsSearchStringImmediately = true
+
+		searchMatchLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+		searchMatchLabel.textColor = .secondaryLabelColor
+		searchMatchLabel.setContentHuggingPriority(.required, for: .horizontal)
+		searchMatchLabel.isHidden = true
+
 		let controller = NSViewController()
-		controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 60))
+		controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 52))
 		let navigation = NSSegmentedControl()
 		navigation.segmentCount = 2
 		navigation.trackingMode = .momentary
@@ -61,19 +90,26 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		}
 		navigation.target = self
 		navigation.action = #selector(navigateSearch(_:))
-		for view in [searchField, navigation] {
-			view.translatesAutoresizingMaskIntoConstraints = false
-			controller.view.addSubview(view)
-		}
+
+		let replaceButton = NSButton(title: "Replace…", target: self, action: #selector(openReplaceInSidebar(_:)))
+		replaceButton.bezelStyle = .rounded
+		replaceButton.controlSize = .small
+		replaceButton.toolTip = "Open Find & Replace"
+		replaceButton.setContentHuggingPriority(.required, for: .horizontal)
+
+		let row = NSStackView(views: [searchField, searchMatchLabel, navigation, replaceButton])
+		row.orientation = .horizontal
+		row.alignment = .centerY
+		row.spacing = 6
+		row.translatesAutoresizingMaskIntoConstraints = false
+		controller.view.addSubview(row)
 		NSLayoutConstraint.activate([
-			searchField.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor, constant: 16),
-			searchField.trailingAnchor.constraint(equalTo: navigation.leadingAnchor, constant: -6),
-			navigation.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor, constant: -16),
-			navigation.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
-			searchField.centerYAnchor.constraint(equalTo: controller.view.centerYAnchor)
+			row.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor, constant: 12),
+			row.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor, constant: -12),
+			row.centerYAnchor.constraint(equalTo: controller.view.centerYAnchor)
 		])
 		searchPopover.contentViewController = controller
-		searchPopover.contentSize = NSSize(width: 340, height: 60)
+		searchPopover.contentSize = NSSize(width: 380, height: 52)
 		searchPopover.behavior = .transient
 	}
 
@@ -338,6 +374,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		for item in workspace.window?.toolbar?.items ?? [] where item.itemIdentifier.rawValue.hasPrefix("Editor.") {
 			item.isEnabled = hasDocument
 			(item.view as? NSControl)?.isEnabled = hasDocument
+			item.view?.alphaValue = hasDocument ? 1.0 : 0.32
 		}
 		if let toolbar = workspace.window?.toolbar,
 		   let overflow = resolveOverflowItem(in: toolbar),
@@ -364,6 +401,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			let hasDocument = session.activeDocument != nil
 			item.isEnabled = hasDocument
 			(item.view as? NSControl)?.isEnabled = hasDocument
+			item.view?.alphaValue = hasDocument ? 1.0 : 0.32
 		}
 		scheduleToolbarNormalization()
 	}
@@ -530,9 +568,22 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	{
 		searchPopover.performClose(nil)
 		searchField.stringValue = ""
+		searchMatchLabel.stringValue = ""
+		searchMatchLabel.isHidden = true
 		searchedDocument?.editorController?.textView?.highlightedSearchRanges = []
 		if workspace.findSidebarItem.isCollapsed {
 			session.activeDocument?.editorController?.textView?.highlightedSearchRanges = []
+		}
+	}
+
+	@objc private func openReplaceInSidebar(_ sender: Any?)
+	{
+		let query = searchField.stringValue
+		searchPopover.performClose(sender)
+		workspace.showFindSidebar(replace: !query.isEmpty)
+		if !query.isEmpty {
+			workspace.findSidebarController.findField.stringValue = query
+			workspace.findSidebarController.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: workspace.findSidebarController.findField))
 		}
 	}
 
@@ -549,12 +600,14 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	{
 		guard let editor = session.activeDocument?.editorController?.textView else { return }
 		guard !searchField.stringValue.isEmpty else {
+			searchMatchLabel.stringValue = ""
+			searchMatchLabel.isHidden = true
 			if workspace.findSidebarItem.isCollapsed { editor.highlightedSearchRanges = [] }
 			return
 		}
 		let text = editor.string as NSString
+		var allMatches: [NSRange] = []
 		if text.length <= SyntaxHighlighter.maximumUTF16Length {
-			var allMatches: [NSRange] = []
 			var cursor = 0
 			while cursor < text.length {
 				let found = text.range(of: searchField.stringValue, options: [.caseInsensitive], range: NSRange(location: cursor, length: text.length - cursor))
@@ -573,9 +626,19 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			let wrapped = backwards ? NSRange(location: start, length: text.length - start) : NSRange(location: 0, length: start)
 			match = text.range(of: searchField.stringValue, options: options, range: wrapped)
 		}
-		guard match.location != NSNotFound else { return }
+		guard match.location != NSNotFound else {
+			searchMatchLabel.stringValue = "No Matches"
+			searchMatchLabel.isHidden = false
+			return
+		}
 		editor.setSelectedRange(match)
 		editor.scrollRangeToVisible(match)
+		if let index = allMatches.firstIndex(of: match) {
+			searchMatchLabel.stringValue = "\(index + 1) of \(allMatches.count)"
+			searchMatchLabel.isHidden = false
+		} else {
+			searchMatchLabel.isHidden = true
+		}
 	}
 	func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool
 	{
@@ -635,9 +698,24 @@ struct FindMatchItem: Equatable
 @MainActor
 final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate
 {
+	enum FindScope: Int
+	{
+		case currentFile = 0
+		case openFiles = 1
+	}
+
+	enum FindResultRow
+	{
+		case fileHeader(title: String, matchCount: Int, document: Document)
+		case match(FindMatchItem, document: Document?)
+	}
+
 	var editorProvider: (() -> EditorView?)?
+	var documentsProvider: (() -> [Document])?
+	var activateDocumentHandler: ((Document) -> Void)?
 	var closeHandler: (() -> Void)?
 	var showsHeader: Bool = true
+	let scopeControl = NSSegmentedControl()
 	let findField = NSSearchField()
 	let replaceField = NSTextField()
 	let matchCase = NSButton()
@@ -646,10 +724,16 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 	let wrap = NSButton()
 	let selectionOnly = NSButton()
 	let resultsTableView = NSTableView()
+	private(set) var searchScope: FindScope = .currentFile
 	private(set) var matchItems: [FindMatchItem] = []
+	private(set) var resultRows: [FindResultRow] = []
+	private let formStack = NSStackView()
+	private var replaceActionsRow = NSStackView()
+	private let separator = NSBox()
 	private let resultsScrollView = NSScrollView()
 	private let navigationControl = NSSegmentedControl()
-	private let status = NSTextField(wrappingLabelWithString: "Enter text to find.")
+	private let status = NSTextField(wrappingLabelWithString: "Type to search")
+	private let emptyState = makeInspectorEmptyState(title: "No Document Open", detail: "Open or create a file to search its text.")
 	private var actionButtons: [NSButton] = []
 	private weak var observedEditor: EditorView?
 	private var scope: NSRange?
@@ -666,6 +750,18 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 	override func loadView()
 	{
 		view = NSView()
+
+		scopeControl.segmentCount = 2
+		scopeControl.trackingMode = .selectOne
+		scopeControl.controlSize = .small
+		scopeControl.segmentDistribution = .fillEqually
+		scopeControl.setLabel("Current File", forSegment: FindScope.currentFile.rawValue)
+		scopeControl.setLabel("Open Files", forSegment: FindScope.openFiles.rawValue)
+		scopeControl.selectedSegment = searchScope.rawValue
+		scopeControl.target = self
+		scopeControl.action = #selector(scopeChanged(_:))
+		scopeControl.setAccessibilityLabel("Search Scope")
+		scopeControl.translatesAutoresizingMaskIntoConstraints = false
 
 		findField.placeholderString = "Find"
 		findField.setAccessibilityLabel("Find")
@@ -718,18 +814,19 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		let replaceAllBtn = compactButton(title: "All", toolTip: "Replace All Matches", action: #selector(replaceAll(_:)))
 		let replaceNextBtn = compactIconButton(symbol: "arrow.forward.to.line", toolTip: "Replace & Find", action: #selector(replaceAndFind(_:)))
 		let selectAllBtn = compactIconButton(symbol: "checklist", toolTip: "Select All Matches", action: #selector(selectAllMatches(_:)))
-		let replaceActionsRow = NSStackView(views: [replaceBtn, replaceAllBtn, NSView(), replaceNextBtn, selectAllBtn])
+		replaceActionsRow = NSStackView(views: [replaceBtn, replaceAllBtn, NSView(), replaceNextBtn, selectAllBtn])
 		replaceActionsRow.orientation = .horizontal
 		replaceActionsRow.alignment = .centerY
 		replaceActionsRow.spacing = 6
 
-		let formStack = NSStackView(views: [findRow, optionsRow, replaceField, replaceActionsRow])
+		for item in [scopeControl, findRow, optionsRow, replaceField, replaceActionsRow] {
+			formStack.addArrangedSubview(item)
+		}
 		formStack.orientation = .vertical
 		formStack.alignment = .leading
 		formStack.spacing = 8
 		formStack.translatesAutoresizingMaskIntoConstraints = false
 
-		let separator = NSBox()
 		separator.boxType = .separator
 		separator.translatesAutoresizingMaskIntoConstraints = false
 
@@ -738,11 +835,13 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		status.setAccessibilityLabel("Search Results")
 		status.translatesAutoresizingMaskIntoConstraints = false
 
+		emptyState.stack.isHidden = true
+
 		let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("findMatch"))
 		resultsTableView.addTableColumn(column)
 		resultsTableView.headerView = nil
 		resultsTableView.style = .inset
-		resultsTableView.rowHeight = 24
+		resultsTableView.rowHeight = 26
 		resultsTableView.intercellSpacing = NSSize(width: 0, height: 0)
 		resultsTableView.backgroundColor = .clear
 		resultsTableView.dataSource = self
@@ -763,11 +862,13 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		view.addSubview(separator)
 		view.addSubview(status)
 		view.addSubview(resultsScrollView)
+		view.addSubview(emptyState.stack)
 
 		NSLayoutConstraint.activate([
 			formStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
 			formStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
 			formStack.topAnchor.constraint(equalTo: showsHeader ? view.safeAreaLayoutGuide.topAnchor : view.topAnchor, constant: 12),
+			scopeControl.widthAnchor.constraint(equalTo: formStack.widthAnchor),
 			findRow.widthAnchor.constraint(equalTo: formStack.widthAnchor),
 			optionsRow.widthAnchor.constraint(equalTo: formStack.widthAnchor),
 			replaceField.widthAnchor.constraint(equalTo: formStack.widthAnchor),
@@ -775,6 +876,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			separator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			separator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			separator.topAnchor.constraint(equalTo: formStack.bottomAnchor, constant: 10),
+			separator.heightAnchor.constraint(equalToConstant: 1),
 			status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
 			status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
 			status.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 8),
@@ -782,6 +884,10 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			resultsScrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			resultsScrollView.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 4),
 			resultsScrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+			emptyState.stack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
+			emptyState.stack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
+			emptyState.stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+			emptyState.stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
 		])
 		updateEditor()
 	}
@@ -921,11 +1027,28 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		return items
 	}
 
+	func setSearchScope(_ newScope: FindScope)
+	{
+		searchScope = newScope
+		if isViewLoaded {
+			scopeControl.selectedSegment = newScope.rawValue
+			refresh()
+		}
+	}
+
+	@objc private func scopeChanged(_ sender: NSSegmentedControl)
+	{
+		guard let next = FindScope(rawValue: sender.selectedSegment) else { return }
+		searchScope = next
+		refresh()
+	}
+
 	private func updateMatchList(_ items: [FindMatchItem], selectedRange: NSRange?)
 	{
 		matchItems = items
+		resultRows = items.map { .match($0, document: nil) }
 		resultsTableView.reloadData()
-		let visible = !items.isEmpty && !findField.stringValue.isEmpty
+		let visible = !resultRows.isEmpty && !findField.stringValue.isEmpty
 		resultsScrollView.isHidden = !visible
 		if visible, let selectedRange, let row = items.firstIndex(where: { $0.range == selectedRange }) {
 			resultsTableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -934,16 +1057,111 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		}
 	}
 
+	private func refreshOpenFiles()
+	{
+		let docs = documentsProvider?() ?? []
+		guard !docs.isEmpty else {
+			formStack.isHidden = true
+			separator.isHidden = true
+			status.isHidden = true
+			emptyState.stack.isHidden = false
+			navigationControl.isEnabled = false
+			actionButtons.forEach { $0.isEnabled = false }
+			matchItems = []
+			resultRows = []
+			resultsTableView.reloadData()
+			resultsScrollView.isHidden = true
+			return
+		}
+		formStack.isHidden = false
+		separator.isHidden = false
+		status.isHidden = false
+		emptyState.stack.isHidden = true
+		replaceField.isHidden = true
+		replaceActionsRow.isHidden = true
+		wrap.isEnabled = false
+		selectionOnly.isEnabled = false
+		navigationControl.isEnabled = false
+		actionButtons.forEach { $0.isEnabled = false }
+
+		guard !findField.stringValue.isEmpty else {
+			status.stringValue = "Search across \(docs.count) open \(docs.count == 1 ? "file" : "files")"
+			matchItems = []
+			resultRows = []
+			resultsTableView.reloadData()
+			resultsScrollView.isHidden = true
+			return
+		}
+
+		do {
+			let regex = try search.expression()
+			var allMatchItems: [FindMatchItem] = []
+			var rows: [FindResultRow] = []
+			var matchingFileCount = 0
+			let maxTotalMatches = 500
+
+			for doc in docs {
+				let snapshot = doc.currentText
+				let fullRange = NSRange(location: 0, length: snapshot.utf16.count)
+				let matches = regex.matches(in: snapshot, range: fullRange)
+				guard !matches.isEmpty else { continue }
+				matchingFileCount += 1
+				let title = doc.fileURL?.lastPathComponent ?? doc.displayName ?? "Untitled"
+				rows.append(.fileHeader(title: title, matchCount: matches.count, document: doc))
+				let remaining = max(0, maxTotalMatches - allMatchItems.count)
+				let docItems = buildMatchItems(from: Array(matches.prefix(remaining)), in: snapshot)
+				allMatchItems.append(contentsOf: docItems)
+				for item in docItems {
+					rows.append(.match(item, document: doc))
+				}
+				if allMatchItems.count >= maxTotalMatches { break }
+			}
+
+			matchItems = allMatchItems
+			resultRows = rows
+			resultsTableView.reloadData()
+			resultsScrollView.isHidden = rows.isEmpty
+			if allMatchItems.isEmpty {
+				status.stringValue = "No Matches"
+			} else {
+				let matchWord = allMatchItems.count == 1 ? "Match" : "Matches"
+				let fileWord = matchingFileCount == 1 ? "File" : "Files"
+				status.stringValue = "\(allMatchItems.count) \(matchWord) in \(matchingFileCount) \(fileWord)"
+			}
+		} catch {
+			status.stringValue = "Invalid Regular Expression"
+			matchItems = []
+			resultRows = []
+			resultsTableView.reloadData()
+			resultsScrollView.isHidden = true
+		}
+	}
+
 	private func refresh()
 	{
+		if searchScope == .openFiles {
+			refreshOpenFiles()
+			return
+		}
+		replaceField.isHidden = false
+		replaceActionsRow.isHidden = false
 		do {
 			guard let (editor, snapshot, matches) = try results() else {
-				status.stringValue = "Open a document to find and replace."
+				formStack.isHidden = true
+				separator.isHidden = true
+				status.isHidden = true
+				emptyState.stack.isHidden = false
 				navigationControl.isEnabled = false
 				actionButtons.forEach { $0.isEnabled = false }
 				updateMatchList([], selectedRange: nil)
 				return
 			}
+			formStack.isHidden = false
+			separator.isHidden = false
+			status.isHidden = false
+			emptyState.stack.isHidden = true
+			wrap.isEnabled = true
+			selectionOnly.isEnabled = true
 			editor.highlightedSearchRanges = findField.stringValue.isEmpty ? [] : matches.map { $0.range }
 			let hasMatches = !matches.isEmpty
 			navigationControl.isEnabled = hasMatches
@@ -957,67 +1175,109 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 				}
 			}
 			if findField.stringValue.isEmpty {
-				status.stringValue = "Enter text to find."
+				status.stringValue = "Type to search"
 				updateMatchList([], selectedRange: nil)
 			} else if let index = matches.firstIndex(where: { $0.range == editor.selectedRange() }) {
-				status.stringValue = "Match \(index + 1) of \(matches.count)"
+				status.stringValue = "\(index + 1) of \(matches.count)"
 				updateMatchList(buildMatchItems(from: matches, in: snapshot), selectedRange: editor.selectedRange())
 			} else {
-				status.stringValue = matches.isEmpty ? "No matches." : "\(matches.count) matches"
+				status.stringValue = matches.isEmpty ? "No Matches" : "\(matches.count) \(matches.count == 1 ? "Match" : "Matches")"
 				updateMatchList(buildMatchItems(from: matches, in: snapshot), selectedRange: nil)
 			}
 		} catch {
 			editorProvider?()?.highlightedSearchRanges = []
-			status.stringValue = "Invalid regular expression: \(error.localizedDescription)"
+			status.stringValue = "Invalid Regular Expression"
 			navigationControl.isEnabled = false
 			actionButtons.forEach { $0.isEnabled = false }
 			updateMatchList([], selectedRange: nil)
 		}
 	}
 
-	func numberOfRows(in tableView: NSTableView) -> Int { matchItems.count }
+	func numberOfRows(in tableView: NSTableView) -> Int { resultRows.count }
+
+	func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool
+	{
+		guard resultRows.indices.contains(row) else { return false }
+		if case .fileHeader = resultRows[row] { return true }
+		return false
+	}
 
 	func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView?
 	{
-		guard matchItems.indices.contains(row) else { return nil }
-		let item = matchItems[row]
-		let cell = NSTableCellView()
-		let lineLabel = NSTextField(labelWithString: "\(item.lineNumber)")
-		lineLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
-		lineLabel.textColor = .tertiaryLabelColor
-		lineLabel.alignment = .right
-		lineLabel.translatesAutoresizingMaskIntoConstraints = false
-		let previewLabel = NSTextField(labelWithString: item.preview)
-		previewLabel.font = .systemFont(ofSize: 11)
-		previewLabel.lineBreakMode = .byTruncatingTail
-		previewLabel.textColor = .labelColor
-		previewLabel.translatesAutoresizingMaskIntoConstraints = false
-		cell.textField = previewLabel
-		cell.addSubview(lineLabel)
-		cell.addSubview(previewLabel)
-		NSLayoutConstraint.activate([
-			lineLabel.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-			lineLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-			lineLabel.widthAnchor.constraint(equalToConstant: 32),
-			previewLabel.leadingAnchor.constraint(equalTo: lineLabel.trailingAnchor, constant: 6),
-			previewLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-			previewLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-		])
-		return cell
+		guard resultRows.indices.contains(row) else { return nil }
+		switch resultRows[row] {
+		case let .fileHeader(title, matchCount, _):
+			let cell = NSTableCellView()
+			let titleLabel = NSTextField(labelWithString: title)
+			titleLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+			titleLabel.textColor = .secondaryLabelColor
+			titleLabel.lineBreakMode = .byTruncatingMiddle
+			titleLabel.translatesAutoresizingMaskIntoConstraints = false
+			let countLabel = NSTextField(labelWithString: "\(matchCount)")
+			countLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+			countLabel.textColor = .tertiaryLabelColor
+			countLabel.alignment = .right
+			countLabel.setContentHuggingPriority(.required, for: .horizontal)
+			countLabel.translatesAutoresizingMaskIntoConstraints = false
+			cell.textField = titleLabel
+			cell.addSubview(titleLabel)
+			cell.addSubview(countLabel)
+			NSLayoutConstraint.activate([
+				titleLabel.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+				titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: countLabel.leadingAnchor, constant: -6),
+				titleLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+				countLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+				countLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			])
+			return cell
+		case let .match(item, doc):
+			let cell = NSTableCellView()
+			let previewLabel = NSTextField(labelWithString: item.preview)
+			previewLabel.font = .systemFont(ofSize: 12)
+			previewLabel.lineBreakMode = .byTruncatingTail
+			previewLabel.textColor = .labelColor
+			previewLabel.translatesAutoresizingMaskIntoConstraints = false
+			let lineLabel = NSTextField(labelWithString: "L\(item.lineNumber)")
+			lineLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+			lineLabel.textColor = .tertiaryLabelColor
+			lineLabel.alignment = .right
+			lineLabel.setContentHuggingPriority(.required, for: .horizontal)
+			lineLabel.translatesAutoresizingMaskIntoConstraints = false
+			cell.textField = previewLabel
+			cell.addSubview(previewLabel)
+			cell.addSubview(lineLabel)
+			let leadingInset: CGFloat = doc != nil ? 12 : 4
+			NSLayoutConstraint.activate([
+				previewLabel.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: leadingInset),
+				previewLabel.trailingAnchor.constraint(lessThanOrEqualTo: lineLabel.leadingAnchor, constant: -6),
+				previewLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+				lineLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+				lineLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			])
+			return cell
+		}
 	}
 
 	@objc func selectMatchRow(_ sender: Any?)
 	{
 		let row = resultsTableView.selectedRow
-		guard matchItems.indices.contains(row), let editor = editorProvider?() else { return }
-		let item = matchItems[row]
-		let length = (editor.string as NSString).length
-		guard NSMaxRange(item.range) <= length else { return }
-		lastMatch = item.range
-		editor.setSelectedRange(item.range)
-		editor.scrollRangeToVisible(item.range)
-		editor.showFindIndicator(for: item.range)
-		refresh()
+		guard resultRows.indices.contains(row) else { return }
+		switch resultRows[row] {
+		case let .fileHeader(_, _, document):
+			activateDocumentHandler?(document)
+		case let .match(item, document):
+			if let document {
+				activateDocumentHandler?(document)
+			}
+			guard let editor = document?.editorController?.textView ?? editorProvider?() else { return }
+			let length = (editor.string as NSString).length
+			guard NSMaxRange(item.range) <= length else { return }
+			lastMatch = item.range
+			editor.setSelectedRange(item.range)
+			editor.scrollRangeToVisible(item.range)
+			editor.showFindIndicator(for: item.range)
+			if searchScope == .currentFile { refresh() }
+		}
 	}
 
 	func controlTextDidChange(_ notification: Notification)
@@ -1052,7 +1312,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 				match = matches.first(where: { $0.range.location >= NSMaxRange(selection) && $0.range != lastMatch })
 					?? (wrap.state == .on ? matches.first : nil)
 			}
-			guard let match = match else { status.stringValue = backwards ? "Beginning of document reached." : "End of document reached."; return }
+			guard let match = match else { status.stringValue = backwards ? "Beginning of Document" : "End of Document"; return }
 			lastMatch = match.range
 			editor.setSelectedRange(match.range)
 			editor.scrollRangeToVisible(match.range)
@@ -1087,7 +1347,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			guard let (editor, snapshot, matches) = try results(), editor.isEditable, !matches.isEmpty else { return }
 			let replacements = try matches.map { try replacementString(match: $0, snapshot: snapshot) }
 			apply(editor: editor, ranges: matches.map { $0.range }, replacements: replacements)
-			status.stringValue = "Replaced \(matches.count) matches."
+			status.stringValue = "Replaced \(matches.count) \(matches.count == 1 ? "Match" : "Matches")"
 		} catch { refresh() }
 	}
 
@@ -1265,7 +1525,7 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 	private(set) var allItems: [OutlineItem] = []
 	private(set) var filteredItems: [OutlineItem] = []
 	private let scrollView = NSScrollView()
-	private let emptyLabel = NSTextField(wrappingLabelWithString: "No headings or symbols found.")
+	private let emptyState = makeInspectorEmptyState(title: "No Outline Items", detail: "Headings, symbols, and markers appear here.")
 	private weak var observedEditor: EditorView?
 	private var textObservation: NSObjectProtocol?
 	private var refreshTask: Task<Void, Never>?
@@ -1273,7 +1533,8 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 	override func loadView()
 	{
 		view = NSView()
-		filterField.placeholderString = "Filter outline…"
+		filterField.placeholderString = "Filter"
+		filterField.controlSize = .regular
 		filterField.setAccessibilityLabel("Filter Outline")
 		filterField.sendsSearchStringImmediately = true
 		filterField.delegate = self
@@ -1285,7 +1546,7 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 		tableView.addTableColumn(column)
 		tableView.headerView = nil
 		tableView.style = .inset
-		tableView.rowHeight = 24
+		tableView.rowHeight = 26
 		tableView.intercellSpacing = NSSize(width: 0, height: 0)
 		tableView.backgroundColor = .clear
 		tableView.dataSource = self
@@ -1302,14 +1563,9 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 		scrollView.borderType = .noBorder
 		scrollView.translatesAutoresizingMaskIntoConstraints = false
 
-		emptyLabel.textColor = .secondaryLabelColor
-		emptyLabel.alignment = .center
-		emptyLabel.font = .systemFont(ofSize: 12)
-		emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-
 		view.addSubview(filterField)
 		view.addSubview(scrollView)
-		view.addSubview(emptyLabel)
+		view.addSubview(emptyState.stack)
 
 		NSLayoutConstraint.activate([
 			filterField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
@@ -1319,10 +1575,10 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 			scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			scrollView.topAnchor.constraint(equalTo: filterField.bottomAnchor, constant: 8),
 			scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-			emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
-			emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
-			emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
-			emptyLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
+			emptyState.stack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
+			emptyState.stack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
+			emptyState.stack.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
+			emptyState.stack.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
 		])
 		updateEditor()
 	}
@@ -1368,11 +1624,14 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 			allItems = []
 			filteredItems = []
 			tableView.reloadData()
-			emptyLabel.stringValue = "Open a document to view its outline."
-			emptyLabel.isHidden = false
+			filterField.isHidden = true
+			emptyState.titleLabel.stringValue = "No Document Open"
+			emptyState.detailLabel.stringValue = "Open or create a file to view its outline."
+			emptyState.stack.isHidden = false
 			return
 		}
-		let language = EditorLanguage.detect(url: documentProvider?()?.fileURL)
+		filterField.isHidden = false
+		let language = editor.syntaxLanguage ?? EditorLanguage.detect(url: documentProvider?()?.fileURL ?? editor.documentURL)
 		allItems = DocumentOutlineScanner.scan(text: editor.string, language: language)
 		applyFilter()
 	}
@@ -1383,10 +1642,16 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 		filteredItems = query.isEmpty ? allItems : allItems.filter { $0.title.localizedStandardContains(query) }
 		tableView.reloadData()
 		if filteredItems.isEmpty {
-			emptyLabel.stringValue = allItems.isEmpty ? "No headings or symbols found." : "No matching outline items."
-			emptyLabel.isHidden = false
+			if allItems.isEmpty {
+				emptyState.titleLabel.stringValue = "No Outline Items"
+				emptyState.detailLabel.stringValue = "Headings, symbols, and markers appear here."
+			} else {
+				emptyState.titleLabel.stringValue = "No Matching Items"
+				emptyState.detailLabel.stringValue = "Try a different filter."
+			}
+			emptyState.stack.isHidden = false
 		} else {
-			emptyLabel.isHidden = true
+			emptyState.stack.isHidden = true
 		}
 	}
 
@@ -1478,16 +1743,21 @@ final class DocumentInfoSidebarController: NSViewController
 	let selectionValue = NSTextField(labelWithString: "—")
 	let languageValue = NSTextField(labelWithString: "Plain Text")
 	let encodingValue = NSTextField(labelWithString: "—")
+	let languagePopup = NSPopUpButton()
+	let encodingPopup = NSPopUpButton()
+	let lineEndingPopup = NSPopUpButton()
 
-	let revealButton = NSButton(title: "Reveal in Finder", target: nil, action: nil)
+	let revealButton = NSButton(title: "Show in Finder", target: nil, action: nil)
 	let copyPathButton = NSButton(title: "Copy Path", target: nil, action: nil)
-	let wrapCheckbox = NSButton(checkboxWithTitle: "Word Wrap", target: nil, action: nil)
+	let wrapCheckbox = NSButton(checkboxWithTitle: "Wrap Lines", target: nil, action: nil)
 	let lineNumbersCheckbox = NSButton(checkboxWithTitle: "Line Numbers", target: nil, action: nil)
-	let invisiblesCheckbox = NSButton(checkboxWithTitle: "Show Invisibles", target: nil, action: nil)
-	let minimapCheckbox = NSButton(checkboxWithTitle: "Show Minimap", target: nil, action: nil)
-	let spacesCheckbox = NSButton(checkboxWithTitle: "Indent with Spaces", target: nil, action: nil)
+	let invisiblesCheckbox = NSButton(checkboxWithTitle: "Invisible Characters", target: nil, action: nil)
+	let minimapCheckbox = NSButton(checkboxWithTitle: "Minimap", target: nil, action: nil)
+	let spacesCheckbox = NSButton(checkboxWithTitle: "Use Spaces for Tabs", target: nil, action: nil)
 	let tabWidthPopup = NSPopUpButton()
 
+	private let scrollView = NSScrollView()
+	private let emptyState = makeInspectorEmptyState(title: "No Document Open", detail: "Open or create a file to inspect its details.")
 	private weak var observedEditor: EditorView?
 	private var textObservation: NSObjectProtocol?
 	private var selectionObservation: NSObjectProtocol?
@@ -1524,6 +1794,35 @@ final class DocumentInfoSidebarController: NSViewController
 		spacesCheckbox.target = self
 		spacesCheckbox.action = #selector(toggleSpaces(_:))
 
+		languagePopup.controlSize = .small
+		languagePopup.addItem(withTitle: "Automatic")
+		languagePopup.lastItem?.tag = -1
+		for (index, language) in EditorLanguage.allCases.enumerated() {
+			languagePopup.addItem(withTitle: language.rawValue)
+			languagePopup.lastItem?.tag = index
+		}
+		languagePopup.target = self
+		languagePopup.action = #selector(languageChanged(_:))
+		languagePopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+		encodingPopup.controlSize = .small
+		for encoding in EncodingTool.supportedEncodings {
+			encodingPopup.addItem(withTitle: encoding.description)
+			encodingPopup.lastItem?.representedObject = encoding
+		}
+		encodingPopup.target = self
+		encodingPopup.action = #selector(encodingChanged(_:))
+		encodingPopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+		lineEndingPopup.controlSize = .small
+		for ending in LineEnding.allCases {
+			lineEndingPopup.addItem(withTitle: ending.displayName)
+			lineEndingPopup.lastItem?.representedObject = ending
+		}
+		lineEndingPopup.target = self
+		lineEndingPopup.action = #selector(lineEndingChanged(_:))
+		lineEndingPopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
 		tabWidthPopup.controlSize = .small
 		for size in [2, 4, 8] {
 			tabWidthPopup.addItem(withTitle: "\(size) spaces")
@@ -1547,8 +1846,9 @@ final class DocumentInfoSidebarController: NSViewController
 			infoRow("Selection", selectionValue),
 			divider(),
 			sectionHeader("FORMAT"),
-			infoRow("Language", languageValue),
-			infoRow("Encoding", encodingValue),
+			infoRow("Language", languagePopup),
+			infoRow("Encoding", encodingPopup),
+			infoRow("Line Endings", lineEndingPopup),
 			divider(),
 			sectionHeader("EDITOR"),
 			wrapCheckbox,
@@ -1564,25 +1864,31 @@ final class DocumentInfoSidebarController: NSViewController
 		stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 16, right: 16)
 		stack.translatesAutoresizingMaskIntoConstraints = false
 
-		let scroll = NSScrollView()
-		scroll.drawsBackground = false
-		scroll.contentView.drawsBackground = false
-		scroll.hasVerticalScroller = true
-		scroll.autohidesScrollers = true
-		scroll.borderType = .noBorder
-		scroll.documentView = stack
-		scroll.translatesAutoresizingMaskIntoConstraints = false
-		view.addSubview(scroll)
+		scrollView.drawsBackground = false
+		scrollView.contentView.drawsBackground = false
+		scrollView.hasVerticalScroller = true
+		scrollView.autohidesScrollers = true
+		scrollView.borderType = .noBorder
+		scrollView.documentView = stack
+		scrollView.translatesAutoresizingMaskIntoConstraints = false
+		view.addSubview(scrollView)
+
+		emptyState.stack.isHidden = true
+		view.addSubview(emptyState.stack)
 
 		NSLayoutConstraint.activate([
-			scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-			scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-			scroll.topAnchor.constraint(equalTo: view.topAnchor),
-			scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-			stack.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-			stack.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
-			stack.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-			stack.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+			scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			scrollView.topAnchor.constraint(equalTo: view.topAnchor),
+			scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+			stack.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
+			stack.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor),
+			stack.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
+			stack.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
+			emptyState.stack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
+			emptyState.stack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
+			emptyState.stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+			emptyState.stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
 		])
 		for child in stack.arrangedSubviews {
 			if child is NSBox || child === pathValue || child === nameValue || child is NSStackView {
@@ -1659,6 +1965,9 @@ final class DocumentInfoSidebarController: NSViewController
 		}
 
 		let document = documentProvider?()
+		let hasDocument = document != nil
+		scrollView.isHidden = !hasDocument
+		emptyState.stack.isHidden = hasDocument
 		nameValue.stringValue = document?.displayName ?? "No Document"
 		if let url = document?.fileURL {
 			pathValue.stringValue = url.path
@@ -1689,8 +1998,24 @@ final class DocumentInfoSidebarController: NSViewController
 			sizeValue.stringValue = "—"
 			modifiedValue.stringValue = "—"
 		}
-		languageValue.stringValue = EditorLanguage.detect(url: document?.fileURL).rawValue
+		let detected = EditorLanguage.detect(url: document?.fileURL ?? editor?.documentURL)
+		let effective = editor?.syntaxLanguage ?? detected
+		languageValue.stringValue = effective.rawValue
+		languagePopup.item(at: 0)?.title = "Automatic (\(detected.rawValue))"
+		if let manual = editor?.syntaxLanguage, let index = EditorLanguage.allCases.firstIndex(of: manual) {
+			languagePopup.selectItem(withTag: index)
+		} else {
+			languagePopup.selectItem(withTag: -1)
+		}
+		languagePopup.isEnabled = editor != nil
+
 		encodingValue.stringValue = document?.encoding.description ?? "—"
+		if let enc = document?.encoding,
+		   let item = encodingPopup.itemArray.first(where: { ($0.representedObject as? String.Encoding) == enc }) {
+			encodingPopup.select(item)
+		}
+		encodingPopup.isEnabled = document != nil
+		lineEndingPopup.isEnabled = editor?.isEditable == true
 		refreshStats()
 		syncPreferences()
 	}
@@ -1706,19 +2031,30 @@ final class DocumentInfoSidebarController: NSViewController
 			return
 		}
 		let text = editor.string
-		let lines = text.isEmpty ? 0 : text.reduce(1) { $0 + ($1 == "\n" ? 1 : 0) }
-		let words = text.split { $0.isWhitespace || $0.isNewline }.count
-		let chars = text.count
-		linesValue.stringValue = "\(lines)"
-		wordsValue.stringValue = "\(words)"
-		charsValue.stringValue = "\(chars)"
+		let metrics = text.metrics
+		let fmt = HUDInfoBarController.formattedCount
+		linesValue.stringValue = fmt(metrics.lines)
+		wordsValue.stringValue = fmt(metrics.words)
+		charsValue.stringValue = fmt(metrics.allCharacters)
 		let selected = editor.selectedRange()
 		if selected.length > 0 {
 			let selectedString = (text as NSString).substring(with: selected)
 			let selectedLines = selectedString.reduce(1) { $0 + ($1 == "\n" ? 1 : 0) }
-			selectionValue.stringValue = selectedLines > 1 ? "\(selected.length) chars (\(selectedLines) lines)" : "\(selected.length) chars"
+			selectionValue.stringValue = selectedLines > 1 ? "\(fmt(selected.length)) chars (\(fmt(selectedLines)) lines)" : "\(fmt(selected.length)) chars"
 		} else {
 			selectionValue.stringValue = "None"
+		}
+		let (ending, isMixed) = LineEnding.detect(in: text)
+		if let mixedIndex = lineEndingPopup.itemArray.firstIndex(where: { $0.tag == -99 }) {
+			lineEndingPopup.removeItem(at: mixedIndex)
+		}
+		if isMixed {
+			lineEndingPopup.insertItem(withTitle: "Mixed", at: 0)
+			lineEndingPopup.item(at: 0)?.tag = -99
+			lineEndingPopup.item(at: 0)?.isEnabled = false
+			lineEndingPopup.selectItem(at: 0)
+		} else if let item = lineEndingPopup.itemArray.first(where: { ($0.representedObject as? LineEnding) == ending }) {
+			lineEndingPopup.select(item)
 		}
 	}
 
@@ -1734,6 +2070,31 @@ final class DocumentInfoSidebarController: NSViewController
 		if !tabWidthPopup.selectItem(withTag: tabSize) {
 			tabWidthPopup.selectItem(withTag: 4)
 		}
+	}
+
+	@objc private func languageChanged(_ sender: NSPopUpButton)
+	{
+		guard let editor = editorProvider?() else { return }
+		let tag = sender.selectedTag()
+		editor.syntaxLanguage = EditorLanguage.allCases.indices.contains(tag) ? EditorLanguage.allCases[tag] : nil
+		updateDocument()
+		(parent as? RightInspectorController)?.outlineController.refreshNow()
+	}
+
+	@objc private func encodingChanged(_ sender: NSPopUpButton)
+	{
+		guard let document = documentProvider?(),
+		      let encoding = sender.selectedItem?.representedObject as? String.Encoding else { return }
+		document.setEncoding(encoding)
+		updateDocument()
+	}
+
+	@objc private func lineEndingChanged(_ sender: NSPopUpButton)
+	{
+		guard let document = documentProvider?(),
+		      let target = sender.selectedItem?.representedObject as? LineEnding else { return }
+		document.convertLineEndings(to: target)
+		refreshStats()
 	}
 
 	@objc private func revealInFinder(_ sender: Any?)
@@ -1796,6 +2157,16 @@ final class RightInspectorController: NSViewController
 			infoController.editorProvider = editorProvider
 		}
 	}
+	var documentsProvider: (() -> [Document])? {
+		didSet {
+			findController.documentsProvider = documentsProvider
+		}
+	}
+	var activateDocumentHandler: ((Document) -> Void)? {
+		didSet {
+			findController.activateDocumentHandler = activateDocumentHandler
+		}
+	}
 	var closeHandler: (() -> Void)? {
 		didSet {
 			findController.closeHandler = closeHandler
@@ -1852,6 +2223,7 @@ final class RightInspectorController: NSViewController
 			separator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			separator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			separator.topAnchor.constraint(equalTo: headerBar.bottomAnchor),
+			separator.heightAnchor.constraint(equalToConstant: 1),
 			contentContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			contentContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			contentContainer.topAnchor.constraint(equalTo: separator.bottomAnchor),

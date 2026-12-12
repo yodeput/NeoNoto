@@ -69,14 +69,15 @@ class EditorView: NSTextView
 		defer { NSGraphicsContext.restoreGraphicsState() }
 		clip.clip()
 		if highlightsCurrentLine, selectedRange().length == 0, let layout = layoutManager, let container = textContainer {
-			layout.ensureLayout(for: container)
-			let length = (string as NSString).length
+			let length = textStorage?.length ?? 0
 			let location = min(selectedRange().location, length)
 			var line: NSRect
 			if location == length && !layout.extraLineFragmentRect.isEmpty {
 				line = layout.extraLineFragmentRect
 			} else if length > 0 {
-				let glyph = layout.glyphIndexForCharacter(at: min(location, length - 1))
+				let charIndex = min(location, length - 1)
+				layout.ensureLayout(forCharacterRange: NSRange(location: charIndex, length: 1))
+				let glyph = layout.glyphIndexForCharacter(at: charIndex)
 				line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
 			} else { line = .zero }
 			if line.isEmpty {
@@ -95,6 +96,66 @@ class EditorView: NSTextView
 			NSColor.separatorColor.setFill()
 			NSRect(x: x, y: clip.minY, width: 1, height: clip.height).intersection(clip).fill()
 		}
+		if selectedRange().length == 0, let layout = layoutManager, let container = textContainer,
+		   let backingString = textStorage?.mutableString,
+		   let pair = Self.matchingBracketRanges(in: backingString, cursorLocation: selectedRange().location) {
+			let fill = NSColor.controlAccentColor.withAlphaComponent(0.18)
+			let stroke = NSColor.controlAccentColor.withAlphaComponent(0.45)
+			for charRange in [pair.0, pair.1] {
+				let glyphRange = layout.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+				var rect = layout.boundingRect(forGlyphRange: glyphRange, in: container)
+				rect.origin.x += textContainerOrigin.x
+				rect.origin.y += textContainerOrigin.y
+				guard rect.intersects(clip) else { continue }
+				let path = NSBezierPath(roundedRect: rect.insetBy(dx: -0.5, dy: 0.5), xRadius: 2.5, yRadius: 2.5)
+				fill.setFill()
+				path.fill()
+				stroke.setStroke()
+				path.lineWidth = 0.75
+				path.stroke()
+			}
+		}
+	}
+
+	static func matchingBracketRanges(in text: NSString, cursorLocation: Int) -> (NSRange, NSRange)?
+	{
+		let length = text.length
+		guard length >= 2 else { return nil }
+		let openToClose: [unichar: unichar] = [40: 41, 91: 93, 123: 125] // (), [], {}
+		let closeToOpen: [unichar: unichar] = [41: 40, 93: 91, 125: 123]
+		let candidates = [cursorLocation - 1, cursorLocation]
+		for pos in candidates {
+			guard pos >= 0, pos < length else { continue }
+			let ch = text.character(at: pos)
+			if let target = openToClose[ch] {
+				var depth = 0
+				let limit = min(length, pos + 50_000)
+				var i = pos + 1
+				while i < limit {
+					let c = text.character(at: i)
+					if c == ch { depth += 1 }
+					else if c == target {
+						if depth == 0 { return (NSRange(location: pos, length: 1), NSRange(location: i, length: 1)) }
+						depth -= 1
+					}
+					i += 1
+				}
+			} else if let target = closeToOpen[ch] {
+				var depth = 0
+				let limit = max(0, pos - 50_000)
+				var i = pos - 1
+				while i >= limit {
+					let c = text.character(at: i)
+					if c == ch { depth += 1 }
+					else if c == target {
+						if depth == 0 { return (NSRange(location: i, length: 1), NSRange(location: pos, length: 1)) }
+						depth -= 1
+					}
+					i -= 1
+				}
+			}
+		}
+		return nil
 	}
 
 	weak var minimapView: EditorMinimapView? {
@@ -119,8 +180,9 @@ class EditorView: NSTextView
 		}
 	}
 
-	var syntaxLanguage: EditorLanguage? { didSet { refreshSyntaxHighlighting() } }
-	var documentURL: URL? { didSet { refreshSyntaxHighlighting() } }
+	var syntaxLanguage: EditorLanguage? { didSet { refreshSyntaxHighlighting(); onSyntaxLanguageDidChange?() } }
+	var documentURL: URL? { didSet { refreshSyntaxHighlighting(); onSyntaxLanguageDidChange?() } }
+	var onSyntaxLanguageDidChange: (() -> Void)?
 	var effectiveLanguage: EditorLanguage { syntaxLanguage ?? EditorLanguage.detect(url: documentURL) }
 	private var syntaxRevision = 0
 	private var syntaxWork: DispatchWorkItem?
@@ -146,42 +208,48 @@ class EditorView: NSTextView
 		syntaxRevision += 1
 		let revision = syntaxRevision
 		syntaxWork?.cancel()
+		syntaxWork = nil
 		guard let layout = layoutManager else { return }
-		let range = NSRange(location: 0, length: (string as NSString).length)
+		let textLength = textStorage?.length ?? 0
+		let range = NSRange(location: 0, length: textLength)
 		layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
 
-		let snapshot = string
 		let language = effectiveLanguage
 		let palette = syntaxPalette
 		let currentTabWidth = Int(tabSize)
 		let shouldColorSyntax = language != .plainText && palette != nil && range.length <= SyntaxHighlighter.maximumUTF16Length
-		let hasMinimap = minimapView != nil
+		let shouldBuildMinimap = minimapView != nil && minimapView?.isHidden == false
 
-		if hasMinimap, minimapView?.hasSnapshot == false, range.length <= 16_384 {
-			minimapView?.updateSnapshot(MinimapSnapshot.build(text: snapshot, tokens: [], language: language, tabWidth: currentTabWidth))
+		guard shouldColorSyntax || shouldBuildMinimap else { return }
+
+		if shouldBuildMinimap, minimapView?.hasSnapshot == false, range.length <= 16_384 {
+			minimapView?.updateSnapshot(MinimapSnapshot.build(text: string, tokens: [], language: language, tabWidth: currentTabWidth))
 		}
 
-		guard shouldColorSyntax || hasMinimap else { return }
-		// Swift's value snapshot is passed off-thread; AppKit stays on the main thread.
+		// Debounce on the main thread before copying the document string to avoid redundant snapshots during bursts.
 		let work = DispatchWorkItem { [weak self] in
-			let tokens = shouldColorSyntax ? SyntaxHighlighter.tokens(in: snapshot, language: language) : []
-			let minimapSnapshot = hasMinimap
-				? MinimapSnapshot.build(text: snapshot, tokens: tokens, language: language, tabWidth: currentTabWidth)
-				: nil
-			DispatchQueue.main.async { [weak self] in
-				guard let self = self, self.syntaxRevision == revision else { return }
-				if shouldColorSyntax, let palette = palette, let layout = self.layoutManager {
-					for token in tokens {
-						layout.addTemporaryAttributes([.foregroundColor: token.kind.color(in: palette)], forCharacterRange: token.range)
+			guard let self = self, self.syntaxRevision == revision else { return }
+			let snapshot = self.string
+			Self.syntaxQueue.async { [weak self] in
+				let tokens = shouldColorSyntax ? SyntaxHighlighter.tokens(in: snapshot, language: language) : []
+				let minimapSnapshot = shouldBuildMinimap
+					? MinimapSnapshot.build(text: snapshot, tokens: tokens, language: language, tabWidth: currentTabWidth)
+					: nil
+				DispatchQueue.main.async { [weak self] in
+					guard let self = self, self.syntaxRevision == revision else { return }
+					if shouldColorSyntax, let palette = palette, let layout = self.layoutManager {
+						for token in tokens {
+							layout.addTemporaryAttributes([.foregroundColor: token.kind.color(in: palette)], forCharacterRange: token.range)
+						}
 					}
-				}
-				if let minimapSnapshot = minimapSnapshot {
-					self.minimapView?.updateSnapshot(minimapSnapshot)
+					if let minimapSnapshot = minimapSnapshot {
+						self.minimapView?.updateSnapshot(minimapSnapshot)
+					}
 				}
 			}
 		}
 		syntaxWork = work
-		Self.syntaxQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
 	}
 
 	@MainActor
@@ -212,7 +280,7 @@ class EditorView: NSTextView
 			item.state = syntaxLanguage == language ? .on : .off
 			menu.addItem(item)
 		}
-		if string.utf16.count > SyntaxHighlighter.maximumUTF16Length {
+		if (textStorage?.length ?? 0) > SyntaxHighlighter.maximumUTF16Length {
 			menu.addItem(.separator())
 			let note = NSMenuItem(title: "Coloring paused for files over 1 million characters", action: nil, keyEquivalent: "")
 			note.isEnabled = false
@@ -394,7 +462,9 @@ class EditorView: NSTextView
 
 		let text = string
 
-		self.textContainer?.replaceLayoutManager(EditorLayoutManager())
+		let customLayoutManager = EditorLayoutManager()
+		customLayoutManager.allowsNonContiguousLayout = true
+		self.textContainer?.replaceLayoutManager(customLayoutManager)
 		layoutManager?.replaceTextStorage(MetricsTextStorage())
 
 		if let scrollView = self.enclosingScrollView
@@ -480,6 +550,15 @@ class EditorView: NSTextView
 
 	override func keyDown(with event: NSEvent)
 	{
+		let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+		if mods == .option && event.keyCode == UInt16(kVK_UpArrow) {
+			moveLinesUp(self)
+			return
+		}
+		if mods == .option && event.keyCode == UInt16(kVK_DownArrow) {
+			moveLinesDown(self)
+			return
+		}
 		if event.keyCode == UInt16(kVK_Escape) && Preferences.instance.doubleEscToLeaveFullScreen
 		{
 			switch escToLeaveFullScreenMode
@@ -621,5 +700,239 @@ extension EditorView
 	{
 		case none
 		case waiting(timeout: TimeInterval)
+	}
+
+	private func replaceTextInRange(_ range: NSRange, with replacement: String, newSelection: NSRange, actionName: String)
+	{
+		guard isEditable, let storage = textStorage else { return }
+		breakUndoCoalescing()
+		undoManager?.beginUndoGrouping()
+		defer { undoManager?.endUndoGrouping() }
+		let oldSelection = selectedRange()
+		undoManager?.registerUndo(withTarget: self) { $0.setSelectedRange(oldSelection) }
+		guard shouldChangeText(in: range, replacementString: replacement) else { return }
+		storage.replaceCharacters(in: range, with: replacement)
+		didChangeText()
+		let clampedLoc = min(max(0, newSelection.location), (string as NSString).length)
+		let clampedLen = min(max(0, newSelection.length), (string as NSString).length - clampedLoc)
+		setSelectedRange(NSRange(location: clampedLoc, length: clampedLen))
+		scrollRangeToVisible(NSRange(location: clampedLoc, length: clampedLen))
+		undoManager?.setActionName(actionName)
+	}
+
+	private func effectiveLineBlockRange(for range: NSRange, in text: NSString) -> NSRange
+	{
+		var target = range
+		if target.length > 0 && NSMaxRange(target) <= text.length && NSMaxRange(target) > target.location {
+			let lastChar = text.character(at: NSMaxRange(target) - 1)
+			if lastChar == 10 || lastChar == 13 {
+				target.length -= 1
+			}
+		}
+		return text.lineRange(for: target)
+	}
+
+	@IBAction func moveLinesUp(_ sender: Any?)
+	{
+		let text = string as NSString
+		guard text.length > 0 else { return }
+		let sel = selectedRange()
+		let blockRange = effectiveLineBlockRange(for: sel, in: text)
+		guard blockRange.location > 0 else { return }
+		let prevLineRange = text.lineRange(for: NSRange(location: blockRange.location - 1, length: 0))
+		let prevLine = text.substring(with: prevLineRange)
+		var blockText = text.substring(with: blockRange)
+		let blockHadTrailingNewline = blockText.hasSuffix("\n") || blockText.hasSuffix("\r")
+		let swapped: String
+		if blockHadTrailingNewline {
+			swapped = blockText + prevLine
+		} else {
+			let prevTrimmed = prevLine.replacingOccurrences(of: "\r\n", with: "").replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: "\r", with: "")
+			let nl = prevLine.hasSuffix("\r\n") ? "\r\n" : (prevLine.hasSuffix("\r") ? "\r" : "\n")
+			blockText += nl
+			swapped = blockText + prevTrimmed
+		}
+		let combined = NSRange(location: prevLineRange.location, length: prevLineRange.length + blockRange.length)
+		let offsetInBlock = sel.location - blockRange.location
+		let newSel = NSRange(location: prevLineRange.location + offsetInBlock, length: sel.length)
+		replaceTextInRange(combined, with: swapped, newSelection: newSel, actionName: "Move Line Up")
+	}
+
+	@IBAction func moveLinesDown(_ sender: Any?)
+	{
+		let text = string as NSString
+		guard text.length > 0 else { return }
+		let sel = selectedRange()
+		let blockRange = effectiveLineBlockRange(for: sel, in: text)
+		let blockEnd = NSMaxRange(blockRange)
+		guard blockEnd < text.length else { return }
+		let nextLineRange = text.lineRange(for: NSRange(location: blockEnd, length: 0))
+		var nextLine = text.substring(with: nextLineRange)
+		let blockText = text.substring(with: blockRange)
+		let nextHadNewline = nextLine.hasSuffix("\n") || nextLine.hasSuffix("\r")
+		let swapped: String
+		let shiftDelta: Int
+		if nextHadNewline {
+			swapped = nextLine + blockText
+			shiftDelta = (nextLine as NSString).length
+		} else {
+			let nl = blockText.hasSuffix("\r\n") ? "\r\n" : (blockText.hasSuffix("\r") ? "\r" : "\n")
+			let blockWithoutNL = blockText.hasSuffix(nl) ? String(blockText.dropLast(nl.count)) : blockText
+			nextLine += nl
+			swapped = nextLine + blockWithoutNL
+			shiftDelta = (nextLine as NSString).length
+		}
+		let combined = NSRange(location: blockRange.location, length: blockRange.length + nextLineRange.length)
+		let newSel = NSRange(location: sel.location + shiftDelta, length: sel.length)
+		replaceTextInRange(combined, with: swapped, newSelection: newSel, actionName: "Move Line Down")
+	}
+
+	@IBAction func duplicateLines(_ sender: Any?)
+	{
+		let text = string as NSString
+		let sel = selectedRange()
+		let blockRange = effectiveLineBlockRange(for: sel, in: text)
+		let blockText = text.substring(with: blockRange)
+		let hadNewline = blockText.hasSuffix("\n") || blockText.hasSuffix("\r")
+		let insertion: String
+		let newSelLoc: Int
+		if hadNewline {
+			insertion = blockText + blockText
+			newSelLoc = sel.location + blockRange.length
+		} else {
+			let nl = LineEnding.detect(in: string).ending.sequence
+			insertion = blockText + nl + blockText
+			newSelLoc = sel.location + blockRange.length + (nl as NSString).length
+		}
+		replaceTextInRange(blockRange, with: insertion, newSelection: NSRange(location: newSelLoc, length: sel.length), actionName: "Duplicate Line")
+	}
+
+	private static func lineCommentTokens(for language: EditorLanguage) -> (prefix: String, suffix: String?)
+	{
+		switch language {
+		case .python, .shell, .ruby, .perl, .r, .powershell, .yaml, .toml, .ini, .dockerfile, .makefile, .terraform, .graphql:
+			return ("#", nil)
+		case .sql, .lua:
+			return ("--", nil)
+		case .assembly:
+			return (";", nil)
+		case .latex:
+			return ("%", nil)
+		case .html, .xml, .markdown:
+			return ("<!--", "-->")
+		case .css:
+			return ("/*", "*/")
+		default:
+			return ("//", nil)
+		}
+	}
+
+	@IBAction func toggleComment(_ sender: Any?)
+	{
+		let text = string as NSString
+		let sel = selectedRange()
+		let blockRange = effectiveLineBlockRange(for: sel, in: text)
+		let blockText = text.substring(with: blockRange)
+		let (prefix, suffix) = Self.lineCommentTokens(for: effectiveLanguage)
+
+		var lineSegments: [(content: String, newline: String)] = []
+		var pos = 0
+		let blockNS = blockText as NSString
+		while pos < blockNS.length || (blockNS.length == 0 && lineSegments.isEmpty) {
+			let r = blockNS.lineRange(for: NSRange(location: pos, length: 0))
+			let raw = blockNS.substring(with: r)
+			let nl: String
+			if raw.hasSuffix("\r\n") { nl = "\r\n" }
+			else if raw.hasSuffix("\n") { nl = "\n" }
+			else if raw.hasSuffix("\r") { nl = "\r" }
+			else { nl = "" }
+			let content = String(raw.dropLast(nl.count))
+			lineSegments.append((content, nl))
+			pos = NSMaxRange(r)
+			if blockNS.length == 0 { break }
+		}
+
+		let nonEmpty = lineSegments.filter { !$0.content.trimmingCharacters(in: .whitespaces).isEmpty }
+		let allCommented = !nonEmpty.isEmpty && nonEmpty.allSatisfy { seg in
+			let trimmed = seg.content.trimmingCharacters(in: .whitespaces)
+			if let suffix {
+				return trimmed.hasPrefix(prefix) && trimmed.hasSuffix(suffix)
+			}
+			return trimmed.hasPrefix(prefix)
+		}
+
+		let transformed = lineSegments.map { seg -> String in
+			let leading = String(seg.content.prefix { $0 == " " || $0 == "\t" })
+			let body = String(seg.content.dropFirst(leading.count))
+			if body.isEmpty { return seg.content + seg.newline }
+			if allCommented {
+				var updated = body
+				if updated.hasPrefix(prefix + " ") { updated.removeFirst(prefix.count + 1) }
+				else if updated.hasPrefix(prefix) { updated.removeFirst(prefix.count) }
+				if let suffix {
+					let trimmedRight = updated.replacingOccurrences(of: "[ \t]+$", with: "", options: .regularExpression)
+					if trimmedRight.hasSuffix(" " + suffix) { updated = String(trimmedRight.dropLast(suffix.count + 1)) }
+					else if trimmedRight.hasSuffix(suffix) { updated = String(trimmedRight.dropLast(suffix.count)) }
+				}
+				return leading + updated + seg.newline
+			} else {
+				if let suffix {
+					return leading + prefix + " " + body + " " + suffix + seg.newline
+				}
+				return leading + prefix + " " + body + seg.newline
+			}
+		}.joined()
+
+		let newRange = NSRange(location: blockRange.location, length: (transformed as NSString).length)
+		replaceTextInRange(blockRange, with: transformed, newSelection: sel.length > 0 ? newRange : NSRange(location: newRange.location + newRange.length - (lineSegments.last?.newline.utf16.count ?? 0), length: 0), actionName: "Toggle Comment")
+	}
+
+	@IBAction func sortSelectedLines(_ sender: Any?)
+	{
+		transformTargetLines(actionName: "Sort Lines") { lines in
+			lines.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+		}
+	}
+
+	@IBAction func deduplicateSelectedLines(_ sender: Any?)
+	{
+		transformTargetLines(actionName: "Remove Duplicate Lines") { lines in
+			var seen = Set<String>()
+			return lines.filter { seen.insert($0).inserted }
+		}
+	}
+
+	@IBAction func trimTrailingWhitespace(_ sender: Any?)
+	{
+		transformTargetLines(actionName: "Trim Trailing Whitespace") { lines in
+			lines.map { line in
+				var end = line.endIndex
+				while end > line.startIndex {
+					let prev = line.index(before: end)
+					if line[prev] == " " || line[prev] == "\t" { end = prev } else { break }
+				}
+				return String(line[..<end])
+			}
+		}
+	}
+
+	private func transformTargetLines(actionName: String, transform: ([String]) -> [String])
+	{
+		let text = string as NSString
+		guard text.length > 0 else { return }
+		let sel = selectedRange()
+		let targetRange = sel.length > 0 ? effectiveLineBlockRange(for: sel, in: text) : NSRange(location: 0, length: text.length)
+		let raw = text.substring(with: targetRange)
+		let ending = LineEnding.detect(in: string).ending.sequence
+		let hadTrailingNewline = raw.hasSuffix("\r\n") || raw.hasSuffix("\n") || raw.hasSuffix("\r")
+		let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+		var lines = normalized.components(separatedBy: "\n")
+		if hadTrailingNewline && lines.last == "" { lines.removeLast() }
+		let updated = transform(lines)
+		var result = updated.joined(separator: ending)
+		if hadTrailingNewline { result += ending }
+		guard result != raw else { return }
+		let newSel = sel.length > 0 ? NSRange(location: targetRange.location, length: (result as NSString).length) : NSRange(location: min(sel.location, (result as NSString).length), length: 0)
+		replaceTextInRange(targetRange, with: result, newSelection: newSel, actionName: actionName)
 	}
 }

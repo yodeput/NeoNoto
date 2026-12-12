@@ -21,46 +21,113 @@
 
 import Foundation
 
-class FileWatcher
+/// Watches a single file URL for external writes and atomic replacements (rename/delete + recreate).
+final class FileWatcher
 {
-	init?(url: NSURL)
+	let url: URL
+	private let onChange: () -> Void
+	private let queue = DispatchQueue(label: "com.neonoto.filewatcher", qos: .utility)
+	private var source: DispatchSourceFileSystemObject?
+	private var debounceWork: DispatchWorkItem?
+	private var reattachWork: DispatchWorkItem?
+	private var suppressUntil: Date = .distantPast
+	private var isStopped = false
+
+	init?(url: URL, onChange: @escaping () -> Void)
 	{
-		let fileDescriptor = open(url.fileSystemRepresentation, O_EVTONLY)
-
-		if fileDescriptor < 0
-		{
-			return nil
-		}
-
-		// Create a new kernel queue
-		let kernelQueue = kqueue()
-
-		if kernelQueue < 0
-		{
-			close(fileDescriptor)
-			return nil
-		}
-
-		// Setup kernel event to watch
-		var eventToWatch = kevent()
-		eventToWatch.ident  = UInt(fileDescriptor)
-		eventToWatch.filter = Int16(EVFILT_VNODE)
-		eventToWatch.flags  = UInt16(EV_ADD-|-EV_CLEAR)
-		eventToWatch.fflags = UInt32(NOTE_WRITE)
-		eventToWatch.data   = 0
-		eventToWatch.udata  = nil
-
+		guard url.isFileURL else { return nil }
+		self.url = url.standardizedFileURL
+		self.onChange = onChange
+		guard attach() else { return nil }
 	}
-}
 
-infix operator -|-
+	deinit
+	{
+		stop()
+	}
 
-func -|-(lho: Int32, rho: Int32) -> Int32
-{
-	var finalVal = Int32(0)
+	func suppressEvents(for duration: TimeInterval = 0.75)
+	{
+		queue.sync {
+			suppressUntil = Date().addingTimeInterval(duration)
+		}
+	}
 
-	finalVal |= lho
-	finalVal |= rho
+	func stop()
+	{
+		queue.sync {
+			isStopped = true
+			debounceWork?.cancel()
+			debounceWork = nil
+			reattachWork?.cancel()
+			reattachWork = nil
+			source?.cancel()
+			source = nil
+		}
+	}
 
-	return finalVal
+	@discardableResult
+	private func attach() -> Bool
+	{
+		let fd = open(url.path, O_EVTONLY)
+		guard fd >= 0 else { return false }
+
+		let newSource = DispatchSource.makeFileSystemObjectSource(
+			fileDescriptor: fd,
+			eventMask: [.write, .extend, .rename, .delete],
+			queue: queue
+		)
+
+		newSource.setEventHandler { [weak self] in
+			guard let self, !self.isStopped else { return }
+			let flags = newSource.data
+			let replaced = flags.contains(.rename) || flags.contains(.delete)
+			if replaced {
+				self.source?.cancel()
+				self.source = nil
+				self.scheduleReattach()
+			}
+			self.scheduleNotification()
+		}
+
+		newSource.setCancelHandler {
+			close(fd)
+		}
+
+		source = newSource
+		newSource.resume()
+		return true
+	}
+
+	private func scheduleReattach()
+	{
+		reattachWork?.cancel()
+		let work = DispatchWorkItem { [weak self] in
+			guard let self, !self.isStopped, self.source == nil else { return }
+			if !self.attach() {
+				// Retry once more in case an atomic save is still completing.
+				self.queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+					guard let self, !self.isStopped, self.source == nil else { return }
+					_ = self.attach()
+				}
+			}
+		}
+		reattachWork = work
+		queue.asyncAfter(deadline: .now() + 0.12, execute: work)
+	}
+
+	private func scheduleNotification()
+	{
+		guard Date() >= suppressUntil else { return }
+		debounceWork?.cancel()
+		let work = DispatchWorkItem { [weak self] in
+			guard let self, !self.isStopped, Date() >= self.suppressUntil else { return }
+			DispatchQueue.main.async { [weak self] in
+				guard let self else { return }
+				self.onChange()
+			}
+		}
+		debounceWork = work
+		queue.asyncAfter(deadline: .now() + 0.12, execute: work)
+	}
 }

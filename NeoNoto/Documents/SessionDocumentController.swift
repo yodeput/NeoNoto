@@ -10,6 +10,12 @@ final class SessionDocumentController: NSDocumentController
 		completionHandler(nil, nil)
 	}
 
+	/// Files at or above this size prompt for confirmation before loading into memory.
+	static let defaultLargeFileWarningThreshold: Int64 = 10 * 1024 * 1024 // 10 MB
+	var largeFileWarningThreshold: Int64 = SessionDocumentController.defaultLargeFileWarningThreshold
+	/// Optional override for unit tests; defaults to presenting a native warning alert.
+	var largeFileConfirmationHandler: ((URL, Int64) -> Bool)?
+
 	override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
 		completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void)
 	{
@@ -18,7 +24,48 @@ final class SessionDocumentController: NSDocumentController
 			completionHandler(recovered, false, nil)
 			return
 		}
+		if document(for: url) == nil,
+		   let fileSize = Self.fileSizeInBytes(for: url),
+		   fileSize >= largeFileWarningThreshold,
+		   !confirmOpeningLargeFile(at: url, byteCount: fileSize) {
+			completionHandler(nil, false, NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError))
+			return
+		}
 		super.openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
+	}
+
+	static func fileSizeInBytes(for url: URL) -> Int64?
+	{
+		guard url.isFileURL else { return nil }
+		if let values = try? url.resourceValues(forKeys: [.fileSizeKey]), let size = values.fileSize {
+			return Int64(size)
+		}
+		if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+		   let size = (attrs[.size] as? NSNumber)?.int64Value {
+			return size
+		}
+		return nil
+	}
+
+	private func confirmOpeningLargeFile(at url: URL, byteCount: Int64) -> Bool
+	{
+		if let handler = largeFileConfirmationHandler {
+			return handler(url, byteCount)
+		}
+		let runAlert: () -> Bool = {
+			let formattedSize = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
+			let alert = NSAlert()
+			alert.alertStyle = .warning
+			alert.messageText = "Open large file “\(url.lastPathComponent)”?"
+			alert.informativeText = "This file is \(formattedSize). Opening very large files may slow down NeoNoto or use significant memory, and syntax highlighting will be disabled."
+			alert.addButton(withTitle: "Cancel")
+			alert.addButton(withTitle: "Open Anyway")
+			return alert.runModal() == .alertSecondButtonReturn
+		}
+		if Thread.isMainThread {
+			return runAlert()
+		}
+		return DispatchQueue.main.sync(execute: runAlert)
 	}
 
 	private static let removedRecentURLsKey = "NeoNoto.RemovedRecentDocumentURLs"

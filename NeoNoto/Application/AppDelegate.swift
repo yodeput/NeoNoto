@@ -103,6 +103,9 @@ class AppDelegate: NSObject, NSApplicationDelegate
 			ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
 		do { try DocumentSession.shared.startRecovery(using: DraftStore.applicationStore()) }
 		catch { NSApp.presentError(error) }
+		if let sessionStore = try? SessionStateStore.applicationStore() {
+			DocumentSession.shared.startSessionPersistence(using: sessionStore)
+		}
 	}
 
 	func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply
@@ -130,10 +133,16 @@ class AppDelegate: NSObject, NSApplicationDelegate
 		appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { _, _ in
 			if Preferences.instance.followsSystemAppearance { Preferences.instance.refreshAutomaticTheme() }
 		}
+		if DocumentSession.shared.documents.isEmpty,
+		   NSClassFromString("XCTestCase") == nil,
+		   ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+		   let sessionStore = DocumentSession.shared.sessionStateStore {
+			DocumentSession.shared.restoreSessionState(using: sessionStore)
+		}
 		if startsInMenuBar {
 			statusBarController?.workspaceVisibilityChanged(isVisible: false)
 			NSApp.setActivationPolicy(.accessory)
-		} else if DocumentSession.shared.activeDocument == nil { showWorkspaceWindow() }
+		} else if DocumentSession.shared.activeDocument == nil || !DocumentSession.shared.documents.isEmpty { showWorkspaceWindow() }
 		finishedLaunching = true
 	}
 

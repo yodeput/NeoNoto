@@ -175,31 +175,54 @@ enum SyntaxHighlighter
 	static func tokens(in text: String, language: EditorLanguage) -> [SyntaxToken]
 	{
 		guard language != .plainText, text.utf16.count <= maximumUTF16Length,
-			let expression = expressions[language] else { return [] }
+			let expression = expression(for: language) else { return [] }
 		let range = NSRange(text.startIndex..., in: text)
-		return expression.matches(in: text, range: range).compactMap { match in
-			for kind in SyntaxTokenKind.allCases {
-				let range = match.range(withName: kind.rawValue)
-				if range.location != NSNotFound { return SyntaxToken(range: range, kind: kind) }
+		var tokens: [SyntaxToken] = []
+		autoreleasepool {
+			expression.enumerateMatches(in: text, options: [], range: range) { match, _, _ in
+				guard let match = match else { return }
+				for kind in SyntaxTokenKind.allCases {
+					let matchedRange = match.range(withName: kind.rawValue)
+					if matchedRange.location != NSNotFound {
+						tokens.append(SyntaxToken(range: matchedRange, kind: kind))
+						return
+					}
+				}
 			}
-			return nil
 		}
+		return tokens
 	}
 
-	private static let expressions: [EditorLanguage: NSRegularExpression] = {
-		var result: [EditorLanguage: NSRegularExpression] = [:]
-		for language in EditorLanguage.allCases where language != .plainText {
-			let rules = patterns(for: language)
-			let branches = SyntaxTokenKind.allCases.compactMap { kind -> String? in
-				let alternatives = rules.filter { $0.0 == kind }.map { $0.1 }
-				guard !alternatives.isEmpty else { return nil }
-				return "(?<\(kind.rawValue)>" + alternatives.joined(separator: "|") + ")"
-			}
-			let insensitive: Set<EditorLanguage> = [.sql, .powershell, .assembly, .yaml, .ini]
-			result[language] = try? NSRegularExpression(pattern: branches.joined(separator: "|"), options: insensitive.contains(language) ? [.caseInsensitive] : [])
+	private static let expressionsLock = NSLock()
+	private static var cachedExpressions: [EditorLanguage: NSRegularExpression] = [:]
+
+	private static func expression(for language: EditorLanguage) -> NSRegularExpression?
+	{
+		guard language != .plainText else { return nil }
+		expressionsLock.lock()
+		if let existing = cachedExpressions[language] {
+			expressionsLock.unlock()
+			return existing
 		}
-		return result
-	}()
+		expressionsLock.unlock()
+
+		let rules = patterns(for: language)
+		let branches = SyntaxTokenKind.allCases.compactMap { kind -> String? in
+			let alternatives = rules.filter { $0.0 == kind }.map { $0.1 }
+			guard !alternatives.isEmpty else { return nil }
+			return "(?<\(kind.rawValue)>" + alternatives.joined(separator: "|") + ")"
+		}
+		let insensitive: Set<EditorLanguage> = [.sql, .powershell, .assembly, .yaml, .ini]
+		guard let compiled = try? NSRegularExpression(
+			pattern: branches.joined(separator: "|"),
+			options: insensitive.contains(language) ? [.caseInsensitive] : []
+		) else { return nil }
+
+		expressionsLock.lock()
+		cachedExpressions[language] = compiled
+		expressionsLock.unlock()
+		return compiled
+	}
 
 	private static func patterns(for language: EditorLanguage) -> [(SyntaxTokenKind, String)]
 	{

@@ -21,7 +21,21 @@
 
 import Cocoa
 
-protocol InfoBar: class
+struct DocumentDetailedStats
+{
+	let charactersWithSpaces: Int
+	let charactersWithoutSpaces: Int
+	let words: Int
+	let lines: Int
+	let paragraphs: Int
+	let readingTimeDescription: String
+	let lineEnding: String
+	let selectionCharacters: Int
+	let selectionWords: Int
+	let selectionLines: Int
+}
+
+protocol InfoBar: AnyObject
 {
 	func setLinesCount(_: String)
 	func setWordsCount(_: String)
@@ -29,6 +43,24 @@ protocol InfoBar: class
 	func setEncoding(_: String)
 
 	var animatedViews: [NSView] { get }
+}
+
+protocol InteractiveInfoBar: InfoBar
+{
+	var onJumpToLine: ((Int) -> Bool)? { get set }
+	var totalLinesProvider: (() -> Int)? { get set }
+	var languageMenuProvider: (() -> NSMenu?)? { get set }
+	var detailedStatsProvider: (() -> DocumentDetailedStats?)? { get set }
+	var hasFileURLProvider: (() -> Bool)? { get set }
+	var onReopenWithEncoding: (() -> Void)? { get set }
+	var onSaveAsWithEncoding: (() -> Void)? { get set }
+	var onRestoreEditorFocus: (() -> Void)? { get set }
+
+	func setCursorPosition(line: Int, column: Int)
+	func setSelectionActive(_ active: Bool)
+	func setLanguage(_ name: String)
+	func setIndentation(useSpaces: Bool, tabSize: UInt)
+	func updateResponsiveVisibility(forAvailableWidth availableWidth: CGFloat)
 }
 
 internal extension InfoBar

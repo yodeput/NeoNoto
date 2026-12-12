@@ -55,10 +55,14 @@ class EditorViewController: NSViewController
 		super.viewDidLayout()
 		updateMinimapLayout()
 		updateScrollViewInsets()
+		updateHUDResponsiveLayout()
+		updateHUDCaretProximity()
 	}
 	weak var document: Document?
+	var onContentDidGrow: (() -> Void)?
 	private var savedScrollOrigin: NSPoint?
 	private var savedSelection: [NSValue]?
+	private var scrollBoundsObserver: NSObjectProtocol?
 	private var editorPane: NSView { view }
 
 	@IBOutlet var textView: EditorView!
@@ -66,31 +70,22 @@ class EditorViewController: NSViewController
 
 	fileprivate var characterCount: Int = 0
 	{
-		didSet
-		{
-			infoBarController?.setCharactersCount("\(characterCount) Character\(characterCount == 1 ? "" : "s")")
-		}
+		didSet { refreshDisplayedMetrics() }
 	}
 
 	fileprivate var wordsCount: Int = 0
 	{
-		didSet
-		{
-			infoBarController?.setWordsCount("\(wordsCount) Word\(wordsCount == 1 ? "" : "s")")
-		}
+		didSet { refreshDisplayedMetrics() }
 	}
 
 	fileprivate var linesCount: Int = 1
 	{
-		didSet
-		{
-			infoBarController?.setLinesCount("\(linesCount) Line\(linesCount == 1 ? "" : "s")")
-		}
+		didSet { refreshDisplayedMetrics() }
 	}
 
 	private let observedPreferences = [
 			"editorFont", "editorThemeName", "smartSubstitutionsOn", "spellingCheckerOn", "tabSize", "useSpacesForTabs",
-			"infoBarMode", "countWhitespacesInTotalCharacters", "showsInvisibles", "keepIndentationOnNewLines",
+			"infoBarMode", "hudAlignment", "countWhitespacesInTotalCharacters", "showsInvisibles", "keepIndentationOnNewLines",
 			"wrapsLines", "editorLineSpacing", "editorMargin", "highlightsCurrentLine", "pageGuideColumn", "autoshowLineNumbers", "showsMinimap"
 	]
 
@@ -125,14 +120,59 @@ class EditorViewController: NSViewController
 
 		textView.minSize = .zero
 		textView.documentURL = document.fileURL
+		textView.onSyntaxLanguageDidChange = { [weak self] in
+			guard let self, let bar = self.infoBarController as? InteractiveInfoBar else { return }
+			bar.setLanguage(self.textView.effectiveLanguage.rawValue)
+		}
 		if let menu = NSApp.mainMenu?.items.first(where: { $0.title == "View" })?.submenu,
 			!menu.items.contains(where: { $0.action == #selector(EditorView.chooseSyntaxLanguage(_:)) }) {
 			menu.addItem(.separator())
 			menu.addItem(NSMenuItem(title: "Document Language…", action: #selector(EditorView.chooseSyntaxLanguage(_:)), keyEquivalent: ""))
 		}
+		if let editMenu = NSApp.mainMenu?.items.first(where: { $0.title == "Edit" })?.submenu,
+			!editMenu.items.contains(where: { $0.title == "Lines" }) {
+			editMenu.addItem(.separator())
+			let linesMenuItem = NSMenuItem(title: "Lines", action: nil, keyEquivalent: "")
+			let linesMenu = NSMenu(title: "Lines")
+
+			let moveUp = NSMenuItem(title: "Move Line Up", action: #selector(EditorView.moveLinesUp(_:)), keyEquivalent: String(UnicodeScalar(NSUpArrowFunctionKey)!))
+			moveUp.keyEquivalentModifierMask = [.option]
+			linesMenu.addItem(moveUp)
+
+			let moveDown = NSMenuItem(title: "Move Line Down", action: #selector(EditorView.moveLinesDown(_:)), keyEquivalent: String(UnicodeScalar(NSDownArrowFunctionKey)!))
+			moveDown.keyEquivalentModifierMask = [.option]
+			linesMenu.addItem(moveDown)
+
+			let duplicate = NSMenuItem(title: "Duplicate Line", action: #selector(EditorView.duplicateLines(_:)), keyEquivalent: "d")
+			duplicate.keyEquivalentModifierMask = [.command, .shift]
+			linesMenu.addItem(duplicate)
+
+			let comment = NSMenuItem(title: "Toggle Comment", action: #selector(EditorView.toggleComment(_:)), keyEquivalent: "/")
+			comment.keyEquivalentModifierMask = [.command]
+			linesMenu.addItem(comment)
+
+			linesMenu.addItem(.separator())
+			linesMenu.addItem(NSMenuItem(title: "Sort Lines", action: #selector(EditorView.sortSelectedLines(_:)), keyEquivalent: ""))
+			linesMenu.addItem(NSMenuItem(title: "Remove Duplicate Lines", action: #selector(EditorView.deduplicateSelectedLines(_:)), keyEquivalent: ""))
+			linesMenu.addItem(NSMenuItem(title: "Trim Trailing Whitespace", action: #selector(EditorView.trimTrailingWhitespace(_:)), keyEquivalent: ""))
+
+			linesMenuItem.submenu = linesMenu
+			editMenu.addItem(linesMenuItem)
+		}
 
 		self.setupMinimap()
 		self.setupInfoBar()
+
+		if let clipView = textView.enclosingScrollView?.contentView {
+			clipView.postsBoundsChangedNotifications = true
+			scrollBoundsObserver = NotificationCenter.default.addObserver(
+				forName: NSView.boundsDidChangeNotification,
+				object: clipView,
+				queue: .main
+			) { [weak self] _ in
+				self?.updateHUDCaretProximity()
+			}
+		}
 
 		updateEditorFont()
 		updateEditorColors()
@@ -154,6 +194,9 @@ class EditorViewController: NSViewController
 
 	deinit
 	{
+		if let observer = scrollBoundsObserver {
+			NotificationCenter.default.removeObserver(observer)
+		}
 
 		for observedPreference in observedPreferences
 		{
@@ -273,33 +316,44 @@ class EditorViewController: NSViewController
 		switch Preferences.instance.infoBarMode
 		{
 		case .hud:
-			let infoBarController = HUDInfoBarController.make()
-			let infoBar = infoBarController.view
+			let hudController = HUDInfoBarController.make()
+			let infoBar = hudController.view
 
 			if let contentView = Optional(self.editorPane)
 			{
 				infoBar.translatesAutoresizingMaskIntoConstraints = false
 				contentView.addSubview(infoBar)
 
-				let constraints: [NSLayoutConstraint] = [
-					infoBar.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16.0),
-					infoBar.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-					infoBar.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: 16.0),
-					infoBar.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -16.0)
-				]
+				let alignTrailing = Preferences.instance.hudAlignment == 1
+				let constraints: [NSLayoutConstraint]
+				if alignTrailing {
+					constraints = [
+						infoBar.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16.0),
+						infoBar.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16.0),
+						infoBar.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: 16.0)
+					]
+				} else {
+					constraints = [
+						infoBar.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16.0),
+						infoBar.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+						infoBar.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: 16.0),
+						infoBar.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -16.0)
+					]
+				}
 
 				infoBarConstraints = constraints
 
 				NSLayoutConstraint.activate(constraints)
 
-				self.infoBarController = infoBarController
+				configureInteractiveInfoBar(hudController)
+				self.infoBarController = hudController
 
 				textEditorBottomConstraint.constant = 0
 			}
 
 		case .status:
-			let infoBarController = StatusInfoBarController.make()
-			let infoBar = infoBarController.view
+			let statusController = StatusInfoBarController.make()
+			let infoBar = statusController.view
 
 			if let contentView = Optional(self.editorPane)
 			{
@@ -318,9 +372,10 @@ class EditorViewController: NSViewController
 
 				NSLayoutConstraint.activate(constraints)
 
-				self.infoBarController = infoBarController
+				configureInteractiveInfoBar(statusController)
+				self.infoBarController = statusController
 
-				textEditorBottomConstraint.constant = infoBar.bounds.height
+				textEditorBottomConstraint.constant = 26.0
 			}
 
 		default:
@@ -331,6 +386,9 @@ class EditorViewController: NSViewController
 		updateEditorInsets()
 		updateEditorColors()
 		updateDocumentMetrics()
+		updateHUDCursorAndSelection()
+		updateHUDResponsiveLayout()
+		updateHUDCaretProximity()
 
 		infoBarController?.setEncoding(document?.encoding.description ?? "<error>")
 	}
@@ -385,7 +443,7 @@ class EditorViewController: NSViewController
 			case .some("useSpacesForTabs"):
 				updateEditorSpacesForTabsOption()
 
-			case .some("infoBarMode"):
+			case .some("infoBarMode"), .some("hudAlignment"):
 				setupInfoBar()
 
 			case .some("countWhitespacesInTotalCharacters"):
@@ -487,6 +545,7 @@ class EditorViewController: NSViewController
 			if shouldShow {
 				minimap.alphaValue = 0
 				minimap.isHidden = false
+				if !minimap.hasSnapshot { textView.refreshSyntaxHighlighting() }
 			} else {
 				minimapCalloutView?.isHidden = true
 			}
@@ -505,6 +564,7 @@ class EditorViewController: NSViewController
 					if !self.shouldShowMinimapForCurrentWidth {
 						minimap.isHidden = true
 						minimap.alphaValue = 1
+						minimap.releaseMemoryForHiddenState()
 					}
 					self.syncWrappedTextContainerWidth()
 				}
@@ -514,7 +574,12 @@ class EditorViewController: NSViewController
 			if minimap.isHidden != !shouldShow
 			{
 				minimap.isHidden = !shouldShow
-				if !shouldShow { minimapCalloutView?.isHidden = true }
+				if !shouldShow {
+					minimapCalloutView?.isHidden = true
+					minimap.releaseMemoryForHiddenState()
+				} else if !minimap.hasSnapshot {
+					textView.refreshSyntaxHighlighting()
+				}
 			}
 
 			if let trailing = scrollViewTrailingConstraint, abs(trailing.constant - targetConstant) > 0.5
@@ -661,19 +726,189 @@ class EditorViewController: NSViewController
 		textView.showsInvisibleCharacters = enabled
 	}
 
+	private func configureInteractiveInfoBar(_ bar: InteractiveInfoBar)
+	{
+		bar.onJumpToLine = { [weak self] line in
+			self?.textView.jumpToLine(lineNumber: line) ?? false
+		}
+		bar.totalLinesProvider = { [weak self] in
+			max(1, self?.linesCount ?? 1)
+		}
+		bar.languageMenuProvider = { [weak self] in
+			self?.textView.languageMenu()
+		}
+		bar.detailedStatsProvider = { [weak self] in
+			self?.computeDetailedStats()
+		}
+		bar.hasFileURLProvider = { [weak self] in
+			self?.document?.fileURL != nil
+		}
+		bar.onReopenWithEncoding = { [weak self] in
+			self?.document?.reopenWithEncoding(nil)
+		}
+		bar.onSaveAsWithEncoding = { [weak self] in
+			self?.document?.saveAsWithEncoding(nil)
+		}
+		bar.onRestoreEditorFocus = { [weak self] in
+			guard let self else { return }
+			self.view.window?.makeFirstResponder(self.textView)
+		}
+		bar.setLanguage(textView.effectiveLanguage.rawValue)
+		bar.setIndentation(useSpaces: Preferences.instance.useSpacesForTabs, tabSize: Preferences.instance.tabSize)
+	}
+
 	private func updateEditorTabSize()
 	{
 		textView.setTabWidth(Preferences.instance.tabSize)
+		(infoBarController as? InteractiveInfoBar)?.setIndentation(
+			useSpaces: Preferences.instance.useSpacesForTabs,
+			tabSize: Preferences.instance.tabSize
+		)
 	}
 
 	private func updateEditorSpacesForTabsOption()
 	{
 		textView.usesSpacesForTabs = Preferences.instance.useSpacesForTabs
+		(infoBarController as? InteractiveInfoBar)?.setIndentation(
+			useSpaces: Preferences.instance.useSpacesForTabs,
+			tabSize: Preferences.instance.tabSize
+		)
 	}
 
 	private func updateEditorKeepIndentsSetting()
 	{
 		textView.keepsIndentationOnNewLines = Preferences.instance.keepIndentationOnNewLines
+	}
+
+	private func refreshDisplayedMetrics()
+	{
+		guard let infoBarController else { return }
+		let fmt = HUDInfoBarController.formattedCount
+		if let bar = infoBarController as? InteractiveInfoBar,
+		   let textView = textView,
+		   let ns = textView.textStorage?.mutableString,
+		   textView.selectedRange().length > 0
+		{
+			let clamped = NSIntersectionRange(textView.selectedRange(), NSRange(location: 0, length: ns.length))
+			if clamped.length > 0 {
+				let selectedText = ns.substring(with: clamped)
+				let selMetrics = selectedText.metrics
+				let selChars = Preferences.instance.countWhitespacesInTotalCharacters ? selMetrics.allCharacters : selMetrics.chars
+				bar.setSelectionActive(true)
+				bar.setCharactersCount("\(fmt(selChars)) / \(fmt(characterCount)) Chars")
+				bar.setWordsCount("\(fmt(selMetrics.words)) Word\(selMetrics.words == 1 ? "" : "s")")
+				bar.setLinesCount("\(fmt(selMetrics.lines)) Line\(selMetrics.lines == 1 ? "" : "s") sel.")
+				return
+			}
+		}
+
+		(infoBarController as? InteractiveInfoBar)?.setSelectionActive(false)
+		infoBarController.setCharactersCount("\(fmt(characterCount)) Character\(characterCount == 1 ? "" : "s")")
+		infoBarController.setWordsCount("\(fmt(wordsCount)) Word\(wordsCount == 1 ? "" : "s")")
+		infoBarController.setLinesCount("\(fmt(linesCount)) Line\(linesCount == 1 ? "" : "s")")
+	}
+
+	private func updateHUDResponsiveLayout()
+	{
+		guard let bar = infoBarController as? InteractiveInfoBar, editorPane.bounds.width > 0 else { return }
+		let inset: CGFloat = (infoBarController is HUDInfoBarController) ? 32.0 : 20.0
+		bar.updateResponsiveVisibility(forAvailableWidth: editorPane.bounds.width - inset)
+	}
+
+	private func updateHUDCursorAndSelection()
+	{
+		guard let textView else { return }
+		refreshDisplayedMetrics()
+		guard let hud = infoBarController as? InteractiveInfoBar,
+		      let ns = textView.textStorage?.mutableString else { return }
+		let loc = min(max(0, textView.selectedRange().location), ns.length)
+		var line = 1
+		var lastNewline = -1
+		var index = 0
+		while index < loc {
+			if ns.character(at: index) == 10 {
+				line += 1
+				lastNewline = index
+			}
+			index += 1
+		}
+		let column = loc - lastNewline
+		hud.setCursorPosition(line: line, column: column)
+	}
+
+	private func updateHUDCaretProximity()
+	{
+		guard let hud = infoBarController as? HUDInfoBarController,
+		      let textView,
+		      let window = view.window else { return }
+		let range = textView.selectedRange()
+		let length = textView.textStorage?.length ?? 0
+		let caretLoc = min(max(0, range.location), length)
+		let caretScreen = textView.firstRect(forCharacterRange: NSRange(location: caretLoc, length: 0), actualRange: nil)
+		guard !caretScreen.isEmpty else {
+			hud.setCaretProximityDimmed(false)
+			return
+		}
+		let caretWindow = window.convertFromScreen(caretScreen)
+		let caretInPane = editorPane.convert(caretWindow, from: nil)
+		let nearBottom = caretInPane.minY >= 0 && caretInPane.minY < 72.0 && caretInPane.maxY > 0
+		hud.setCaretProximityDimmed(nearBottom)
+	}
+
+	private func computeDetailedStats() -> DocumentDetailedStats
+	{
+		let text = textView?.string ?? ""
+		let metrics = text.metrics
+		let paragraphs = text.components(separatedBy: CharacterSet.newlines)
+			.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+			.count
+		let readingMinutes = Double(metrics.words) / 225.0
+		let readingDesc: String
+		if metrics.words == 0 {
+			readingDesc = "0 min"
+		} else if readingMinutes < 1.0 {
+			readingDesc = "< 1 min"
+		} else {
+			readingDesc = "~\(Int(ceil(readingMinutes))) min"
+		}
+
+		let hasCRLF = text.contains("\r\n")
+		let strippedCRLF = hasCRLF ? text.replacingOccurrences(of: "\r\n", with: "") : text
+		let hasLF = strippedCRLF.contains("\n")
+		let hasCR = strippedCRLF.contains("\r")
+		let endingCount = (hasCRLF ? 1 : 0) + (hasLF ? 1 : 0) + (hasCR ? 1 : 0)
+		let lineEnding: String
+		if endingCount > 1 { lineEnding = "Mixed" }
+		else if hasCRLF { lineEnding = "CRLF" }
+		else if hasCR { lineEnding = "CR" }
+		else { lineEnding = "LF" }
+
+		var selChars = 0
+		var selWords = 0
+		var selLines = 0
+		if let textView, textView.selectedRange().length > 0 {
+			let ns = text as NSString
+			let clamped = NSIntersectionRange(textView.selectedRange(), NSRange(location: 0, length: ns.length))
+			if clamped.length > 0 {
+				let selMetrics = ns.substring(with: clamped).metrics
+				selChars = Preferences.instance.countWhitespacesInTotalCharacters ? selMetrics.allCharacters : selMetrics.chars
+				selWords = selMetrics.words
+				selLines = selMetrics.lines
+			}
+		}
+
+		return DocumentDetailedStats(
+			charactersWithSpaces: metrics.allCharacters,
+			charactersWithoutSpaces: metrics.chars,
+			words: metrics.words,
+			lines: metrics.lines,
+			paragraphs: paragraphs,
+			readingTimeDescription: readingDesc,
+			lineEnding: lineEnding,
+			selectionCharacters: selChars,
+			selectionWords: selWords,
+			selectionLines: selLines
+		)
 	}
 }
 
@@ -685,12 +920,15 @@ extension EditorViewController: NSTextViewDelegate
 	{
 		document?.updateDraftDisplayName()
 		document?.documentSession?.scheduleRecovery()
+		onContentDidGrow?()
 	}
 
 	func textViewDidChangeSelection(_ notification: Notification)
 	{
 		textView.lineNumbersView?.needsDisplay = true
 		textView.needsDisplay = true
+		updateHUDCursorAndSelection()
+		updateHUDCaretProximity()
 		document?.documentSession?.scheduleRecovery()
 	}
 }
@@ -721,6 +959,11 @@ extension EditorViewController: TextStorageObserver
 		if oldMetrics.lineCountDigitsCount != metrics.lineCountDigitsCount
 		{
 			textView.lineNumbersView?.invalidateRequiredThickness()
+		}
+
+		if metrics.lines > oldMetrics.lines
+		{
+			onContentDidGrow?()
 		}
 	}
 }
@@ -767,11 +1010,21 @@ extension EditorViewController
 {
 	func restoreRecoveryViewState(_ record: DraftRecord)
 	{
-		let length = (textView.string as NSString).length
-		let location = min(max(0, record.selectionLocation), length)
-		let selectionLength = min(max(0, record.selectionLength), length - location)
-		savedSelection = [NSValue(range: NSRange(location: location, length: selectionLength))]
-		savedScrollOrigin = NSPoint(x: record.scrollX.isFinite ? record.scrollX : 0, y: record.scrollY.isFinite ? record.scrollY : 0)
+		restoreSessionViewState(
+			selectionLocation: record.selectionLocation,
+			selectionLength: record.selectionLength,
+			scrollX: record.scrollX,
+			scrollY: record.scrollY
+		)
+	}
+
+	func restoreSessionViewState(selectionLocation: Int, selectionLength: Int, scrollX: Double, scrollY: Double)
+	{
+		let length = textView.textStorage?.length ?? 0
+		let location = min(max(0, selectionLocation), length)
+		let clampedSelectionLength = min(max(0, selectionLength), length - location)
+		savedSelection = [NSValue(range: NSRange(location: location, length: clampedSelectionLength))]
+		savedScrollOrigin = NSPoint(x: scrollX.isFinite ? scrollX : 0, y: scrollY.isFinite ? scrollY : 0)
 	}
 
 	func preserveViewState()

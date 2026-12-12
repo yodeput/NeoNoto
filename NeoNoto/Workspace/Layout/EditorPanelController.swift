@@ -2,12 +2,17 @@ import AppKit
 
 final class EditorPanelController: NSViewController
 {
+	static let cardInset: CGFloat = 5
+	let cardShadowView = FloatingCardShadowView()
 	let cardView = BackgroundView()
 	let headerView = NSView()
 	let tabBarView = NSView()
 	private(set) var topBarBackgroundView: NSView?
+	let titleIconView = NSImageView()
 	let titleField = NSTextField(labelWithString: "NeoNoto")
 	let editedField = NSTextField(labelWithString: "")
+	private let titleChevronView = NSImageView()
+	private let titleHeaderView = EditorTitleHeaderView()
 	var documentProvider: () -> Document? = { nil }
 	var tabDocumentsProvider: () -> [Document] = { [] }
 	var activateDocument: (Document) -> Void = { _ in }
@@ -16,6 +21,7 @@ final class EditorPanelController: NSViewController
 	var fileIconIsLight: Bool? {
 		didSet {
 			guard fileIconIsLight != oldValue else { return }
+			updateTitleIcon(for: documentProvider())
 			for tab in tabItemViews { tab.fileIconIsLight = fileIconIsLight }
 		}
 	}
@@ -33,28 +39,47 @@ final class EditorPanelController: NSViewController
 	private let tabSeparator = NSBox()
 	private let newTabButton = NSButton()
 	private var tabBarHeightConstraint: NSLayoutConstraint?
+	let externalChangeBanner = NSView()
+	private var externalChangeBannerHeightConstraint: NSLayoutConstraint?
 	private var scrollThumbLeadingConstraint: NSLayoutConstraint?
 	private var scrollThumbWidthConstraint: NSLayoutConstraint?
 	private var stateObservers: [NSObjectProtocol] = []
 	private var presentedController: NSViewController?
 	private var headerTopConstraint: NSLayoutConstraint?
+	private var headerHeightConstraint: NSLayoutConstraint?
 	private var titleLeadingConstraint: NSLayoutConstraint?
 	private var topBarTintView: NSView?
 
 	override func loadView()
 	{
 		view = NSView()
+		cardShadowView.translatesAutoresizingMaskIntoConstraints = false
+		view.addSubview(cardShadowView)
 		cardView.wantsLayer = true
 		cardView.matchesContainerCornerRadius = true
+		cardView.showsFloatingBorder = true
 		cardView.translatesAutoresizingMaskIntoConstraints = false
-		view.addSubview(cardView)
+		cardShadowView.addSubview(cardView)
 		configureHeader()
+		let inset = Self.cardInset
 		NSLayoutConstraint.activate([
-			cardView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-			cardView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-			cardView.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-			cardView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4)
+			cardShadowView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+			cardShadowView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
+			cardShadowView.topAnchor.constraint(equalTo: view.topAnchor, constant: inset),
+			cardShadowView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -inset),
+			cardView.leadingAnchor.constraint(equalTo: cardShadowView.leadingAnchor),
+			cardView.trailingAnchor.constraint(equalTo: cardShadowView.trailingAnchor),
+			cardView.topAnchor.constraint(equalTo: cardShadowView.topAnchor),
+			cardView.bottomAnchor.constraint(equalTo: cardShadowView.bottomAnchor)
 		])
+	}
+
+	func syncFloatingCardElevation()
+	{
+		cardView.applyResolvedCornerRadius()
+		cardView.applyFloatingBorder()
+		cardShadowView.cardCornerRadius = cardView.layer?.cornerRadius ?? 10
+		cardShadowView.updateShadow()
 	}
 
 	func setContentController(_ controller: NSViewController)
@@ -139,26 +164,71 @@ final class EditorPanelController: NSViewController
 		}
 		headerView.translatesAutoresizingMaskIntoConstraints = false
 		surfaceContent.addSubview(headerView)
+
+		titleIconView.imageScaling = .scaleProportionallyUpOrDown
+		titleIconView.translatesAutoresizingMaskIntoConstraints = false
+
 		titleField.font = .systemFont(ofSize: 13, weight: .semibold)
 		titleField.lineBreakMode = .byTruncatingMiddle
 		titleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+		titleChevronView.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "Document actions")?
+			.withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+		titleChevronView.contentTintColor = .tertiaryLabelColor
+		titleChevronView.setContentHuggingPriority(.required, for: .horizontal)
+		titleChevronView.setContentCompressionResistancePriority(.required, for: .horizontal)
+		titleChevronView.translatesAutoresizingMaskIntoConstraints = false
+
+		let titleRow = NSStackView(views: [titleField, titleChevronView])
+		titleRow.orientation = .horizontal
+		titleRow.alignment = .centerY
+		titleRow.spacing = 4
+
 		editedField.font = .systemFont(ofSize: 10)
 		editedField.textColor = .secondaryLabelColor
-		let titleStack = NSStackView(views: [titleField, editedField])
-		titleStack.orientation = .vertical
-		titleStack.alignment = .leading
-		titleStack.spacing = 1
-		titleStack.translatesAutoresizingMaskIntoConstraints = false
-		headerView.addSubview(titleStack)
+		editedField.lineBreakMode = .byTruncatingHead
+		editedField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+		let titleTextStack = NSStackView(views: [titleRow, editedField])
+		titleTextStack.orientation = .vertical
+		titleTextStack.alignment = .leading
+		titleTextStack.spacing = 0
+		titleTextStack.translatesAutoresizingMaskIntoConstraints = false
+
+		let titleContentStack = NSStackView(views: [titleIconView, titleTextStack])
+		titleContentStack.orientation = .horizontal
+		titleContentStack.alignment = .centerY
+		titleContentStack.spacing = 7
+		titleContentStack.edgeInsets = NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
+		titleContentStack.translatesAutoresizingMaskIntoConstraints = false
+
+		titleHeaderView.translatesAutoresizingMaskIntoConstraints = false
+		titleHeaderView.addSubview(titleContentStack)
+		titleHeaderView.onHoverChanged = { [weak self] hovered in
+			self?.titleChevronView.contentTintColor = hovered ? .secondaryLabelColor : .tertiaryLabelColor
+		}
+		titleHeaderView.onClick = { [weak self] anchor in
+			self?.presentTitleMenu(from: anchor)
+		}
+		titleHeaderView.onAppearanceChanged = { [weak self] in
+			guard let self else { return }
+			self.updateTitleIcon(for: self.documentProvider())
+		}
+		headerView.addSubview(titleHeaderView)
 
 		configureTabBar(in: surfaceContent)
+		configureExternalChangeBanner(in: surfaceContent)
 
 		let headerTop = headerView.topAnchor.constraint(equalTo: surfaceContent.topAnchor)
-		let titleLeading = titleStack.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16)
+		let headerHeight = headerView.heightAnchor.constraint(equalToConstant: 42)
+		let titleLeading = titleHeaderView.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16)
 		let tabHeight = tabBarView.heightAnchor.constraint(equalToConstant: 0)
+		let bannerHeight = externalChangeBanner.heightAnchor.constraint(equalToConstant: 0)
 		headerTopConstraint = headerTop
+		headerHeightConstraint = headerHeight
 		titleLeadingConstraint = titleLeading
 		tabBarHeightConstraint = tabHeight
+		externalChangeBannerHeightConstraint = bannerHeight
 		NSLayoutConstraint.activate([
 			surface.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
 			surface.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
@@ -166,16 +236,26 @@ final class EditorPanelController: NSViewController
 			headerView.leadingAnchor.constraint(equalTo: surfaceContent.leadingAnchor),
 			headerView.trailingAnchor.constraint(equalTo: surfaceContent.trailingAnchor),
 			headerTop,
-			headerView.heightAnchor.constraint(equalToConstant: 48),
+			headerHeight,
 			tabBarView.leadingAnchor.constraint(equalTo: surfaceContent.leadingAnchor),
 			tabBarView.trailingAnchor.constraint(equalTo: surfaceContent.trailingAnchor),
 			tabBarView.topAnchor.constraint(equalTo: headerView.bottomAnchor),
-			tabBarView.bottomAnchor.constraint(equalTo: surfaceContent.bottomAnchor),
 			tabHeight,
+			externalChangeBanner.leadingAnchor.constraint(equalTo: surfaceContent.leadingAnchor),
+			externalChangeBanner.trailingAnchor.constraint(equalTo: surfaceContent.trailingAnchor),
+			externalChangeBanner.topAnchor.constraint(equalTo: tabBarView.bottomAnchor),
+			externalChangeBanner.bottomAnchor.constraint(equalTo: surfaceContent.bottomAnchor),
+			bannerHeight,
+			titleIconView.widthAnchor.constraint(equalToConstant: 16),
+			titleIconView.heightAnchor.constraint(equalToConstant: 16),
+			titleContentStack.leadingAnchor.constraint(equalTo: titleHeaderView.leadingAnchor),
+			titleContentStack.trailingAnchor.constraint(equalTo: titleHeaderView.trailingAnchor),
+			titleContentStack.topAnchor.constraint(equalTo: titleHeaderView.topAnchor),
+			titleContentStack.bottomAnchor.constraint(equalTo: titleHeaderView.bottomAnchor),
 			titleLeading,
-			titleStack.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-			titleStack.trailingAnchor.constraint(lessThanOrEqualTo: headerView.trailingAnchor, constant: -16),
-			titleStack.widthAnchor.constraint(lessThanOrEqualTo: headerView.widthAnchor, multiplier: 0.45),
+			titleHeaderView.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
+			titleHeaderView.trailingAnchor.constraint(lessThanOrEqualTo: headerView.trailingAnchor, constant: -16),
+			titleHeaderView.widthAnchor.constraint(lessThanOrEqualTo: headerView.widthAnchor, multiplier: 0.45),
 		])
 		for name in [DocumentSession.stateDidChange, FilesSidebarController.historyDidChange] {
 			stateObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -283,6 +363,81 @@ final class EditorPanelController: NSViewController
 		stateObservers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: tabScrollView.contentView, queue: .main) { [weak self] _ in
 			self?.updateTabScrollIndicators()
 		})
+	}
+
+	private func configureExternalChangeBanner(in surfaceContent: NSView)
+	{
+		externalChangeBanner.translatesAutoresizingMaskIntoConstraints = false
+		externalChangeBanner.isHidden = true
+		externalChangeBanner.wantsLayer = true
+		surfaceContent.addSubview(externalChangeBanner)
+
+		let separator = NSBox()
+		separator.boxType = .custom
+		separator.borderWidth = 0
+		separator.fillColor = NSColor.separatorColor.withAlphaComponent(0.35)
+		separator.translatesAutoresizingMaskIntoConstraints = false
+		externalChangeBanner.addSubview(separator)
+
+		let icon = NSImageView()
+		icon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "Warning")?
+			.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+		icon.contentTintColor = .systemOrange
+		icon.setContentHuggingPriority(.required, for: .horizontal)
+
+		let label = NSTextField(labelWithString: "This file was modified on disk.")
+		label.font = .systemFont(ofSize: 12, weight: .medium)
+		label.textColor = .labelColor
+		label.lineBreakMode = .byTruncatingTail
+
+		let reloadButton = NSButton(title: "Reload", target: self, action: #selector(reloadModifiedDocument(_:)))
+		reloadButton.bezelStyle = .rounded
+		reloadButton.controlSize = .small
+		reloadButton.setContentHuggingPriority(.required, for: .horizontal)
+
+		let keepButton = NSButton(title: "Keep Mine", target: self, action: #selector(keepModifiedDocument(_:)))
+		keepButton.bezelStyle = .rounded
+		keepButton.controlSize = .small
+		keepButton.setContentHuggingPriority(.required, for: .horizontal)
+
+		let row = NSStackView(views: [icon, label, NSView(), reloadButton, keepButton])
+		row.orientation = .horizontal
+		row.alignment = .centerY
+		row.spacing = 8
+		row.translatesAutoresizingMaskIntoConstraints = false
+		externalChangeBanner.addSubview(row)
+
+		NSLayoutConstraint.activate([
+			separator.leadingAnchor.constraint(equalTo: externalChangeBanner.leadingAnchor),
+			separator.trailingAnchor.constraint(equalTo: externalChangeBanner.trailingAnchor),
+			separator.topAnchor.constraint(equalTo: externalChangeBanner.topAnchor),
+			separator.heightAnchor.constraint(equalToConstant: 1),
+			row.leadingAnchor.constraint(equalTo: externalChangeBanner.leadingAnchor, constant: 12),
+			row.trailingAnchor.constraint(equalTo: externalChangeBanner.trailingAnchor, constant: -12),
+			row.centerYAnchor.constraint(equalTo: externalChangeBanner.centerYAnchor),
+		])
+	}
+
+	private func updateExternalChangeBanner(for document: Document?)
+	{
+		let show = document?.hasExternalDiskChanges == true
+		let targetHeight: CGFloat = show ? 34 : 0
+		externalChangeBanner.isHidden = !show
+		if externalChangeBannerHeightConstraint?.constant != targetHeight {
+			externalChangeBannerHeightConstraint?.constant = targetHeight
+			cardView.layoutSubtreeIfNeeded()
+			updateEditorTopBarOverlay()
+		}
+	}
+
+	@objc private func reloadModifiedDocument(_ sender: Any?)
+	{
+		documentProvider()?.reloadFromDisk()
+	}
+
+	@objc private func keepModifiedDocument(_ sender: Any?)
+	{
+		documentProvider()?.dismissExternalDiskChanges()
 	}
 
 	private func configureScrollIndicatorButton(_ button: NSButton, symbol: String, label: String, action: Selector)
@@ -475,24 +630,30 @@ final class EditorPanelController: NSViewController
 		}()
 		let sharesWindowControls = cardMinX < windowControlsClearance
 		let needsSecondRow = sharesWindowControls && cardView.bounds.width < 440
-		let top = needsSecondRow ? max(0, view.safeAreaInsets.top - 4) : 0
+		let titlebarHeight = view.safeAreaInsets.top > 0 ? view.safeAreaInsets.top : 52
+		let top = needsSecondRow ? max(0, titlebarHeight - Self.cardInset) : 0
+		let headerHeight: CGFloat = needsSecondRow ? 36 : max(42, titlebarHeight - Self.cardInset * 2)
 		let leading: CGFloat = sharesWindowControls && !needsSecondRow ? max(16, windowControlsClearance - cardMinX) : 16
 		let topChanged = headerTopConstraint?.constant != top
+		let heightChanged = headerHeightConstraint?.constant != headerHeight
 		let leadingChanged = titleLeadingConstraint?.constant != leading
-		if topChanged || leadingChanged {
+		if topChanged || heightChanged || leadingChanged {
 			if shouldAnimateLayout {
 				NSAnimationContext.runAnimationGroup { context in
 					context.duration = 0.22
 					context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
 					if topChanged { headerTopConstraint?.animator().constant = top }
+					if heightChanged { headerHeightConstraint?.animator().constant = headerHeight }
 					if leadingChanged { titleLeadingConstraint?.animator().constant = leading }
 				}
 			} else {
 				if topChanged { headerTopConstraint?.constant = top }
+				if heightChanged { headerHeightConstraint?.constant = headerHeight }
 				if leadingChanged { titleLeadingConstraint?.constant = leading }
 			}
 		}
 		hasLaidOutHeader = true
+		syncFloatingCardElevation()
 		updateEditorTopBarOverlay()
 		updateTabScrollIndicators()
 		layoutDidChange?()
@@ -502,10 +663,362 @@ final class EditorPanelController: NSViewController
 	{
 		let document = documentProvider()
 		titleField.stringValue = document?.displayName ?? "NeoNoto"
-		titleField.toolTip = document?.fileURL?.path ?? titleField.stringValue
-		editedField.stringValue = document?.isDocumentEdited == true ? "Edited" : ""
-		editedField.isHidden = document?.isDocumentEdited != true
+		let tooltip = document?.fileURL?.path ?? titleField.stringValue
+		titleField.toolTip = tooltip
+		titleHeaderView.toolTip = tooltip
+		titleHeaderView.isInteractive = document != nil
+		titleChevronView.isHidden = document == nil
+		updateTitleIcon(for: document)
+		updateTitleSubtitle(for: document)
+		updateExternalChangeBanner(for: document)
 		refreshTabs(animated: false)
+	}
+
+	private func updateTitleIcon(for document: Document?)
+	{
+		guard let document else {
+			titleIconView.image = NSImage(named: NSImage.applicationIconName) ?? NSApp.applicationIconImage
+			titleIconView.contentTintColor = nil
+			return
+		}
+		let isLight = fileIconIsLight ?? (view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua)
+		if let url = document.fileURL,
+		   let artwork = FileIconProvider.image(for: url, isLight: isLight) {
+			titleIconView.image = artwork
+			titleIconView.contentTintColor = FileIconProvider.tintColor(for: url, isLight: isLight)
+		} else {
+			titleIconView.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)?
+				.withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+			titleIconView.contentTintColor = .controlAccentColor
+		}
+	}
+
+	private func updateTitleSubtitle(for document: Document?)
+	{
+		guard let document else {
+			editedField.stringValue = ""
+			editedField.isHidden = true
+			return
+		}
+		var parts: [String] = []
+		if let url = document.fileURL {
+			let folderPath = (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+			if !folderPath.isEmpty { parts.append(folderPath) }
+			if !FileManager.default.isWritableFile(atPath: url.path) {
+				parts.append("Read-Only")
+			}
+		} else {
+			parts.append("Unsaved Draft")
+		}
+		if document.isDocumentEdited {
+			parts.append("Edited")
+		}
+		editedField.stringValue = parts.joined(separator: "  •  ")
+		editedField.isHidden = parts.isEmpty
+	}
+
+	private func presentTitleMenu(from anchor: NSView)
+	{
+		guard let document = documentProvider() else { return }
+		let menu = buildTitleMenu(for: document)
+		menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: anchor)
+	}
+
+	func buildTitleMenu(for document: Document) -> NSMenu
+	{
+		let menu = NSMenu(title: document.displayName ?? "Document")
+		menu.autoenablesItems = false
+
+		if let url = document.fileURL {
+			let renameItem = NSMenuItem(title: "Rename…", action: #selector(renameActiveDocument(_:)), keyEquivalent: "")
+			renameItem.target = self
+			renameItem.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)
+			renameItem.isEnabled = FileManager.default.isWritableFile(atPath: url.deletingLastPathComponent().path)
+			menu.addItem(renameItem)
+
+			let duplicateItem = NSMenuItem(title: "Duplicate", action: #selector(duplicateActiveDocument(_:)), keyEquivalent: "")
+			duplicateItem.target = self
+			duplicateItem.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
+			menu.addItem(duplicateItem)
+
+			let revertItem = NSMenuItem(title: "Revert to Saved", action: #selector(revertActiveDocument(_:)), keyEquivalent: "")
+			revertItem.target = self
+			revertItem.image = NSImage(systemSymbolName: "arrow.uturn.backward", accessibilityDescription: nil)
+			revertItem.isEnabled = document.isDocumentEdited
+			menu.addItem(revertItem)
+
+			menu.addItem(.separator())
+
+			let revealItem = NSMenuItem(title: "Show in Finder", action: #selector(revealActiveDocumentInFinder(_:)), keyEquivalent: "")
+			revealItem.target = self
+			revealItem.image = NSImage(systemSymbolName: "finder", accessibilityDescription: nil)
+				?? NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+			menu.addItem(revealItem)
+
+			let copyPathItem = NSMenuItem(title: "Copy Path", action: #selector(copyActiveDocumentPath(_:)), keyEquivalent: "")
+			copyPathItem.target = self
+			copyPathItem.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
+			menu.addItem(copyPathItem)
+
+			let copyNameItem = NSMenuItem(title: "Copy Filename", action: #selector(copyActiveDocumentName(_:)), keyEquivalent: "")
+			copyNameItem.target = self
+			copyNameItem.image = NSImage(systemSymbolName: "textformat", accessibilityDescription: nil)
+			menu.addItem(copyNameItem)
+
+			let ancestors = ancestorFolderURLs(for: url)
+			if !ancestors.isEmpty {
+				menu.addItem(.separator())
+				for folderURL in ancestors {
+					let displayName = FileManager.default.displayName(atPath: folderURL.path)
+					let item = NSMenuItem(title: displayName, action: #selector(openAncestorFolder(_:)), keyEquivalent: "")
+					item.target = self
+					item.representedObject = folderURL
+					let icon = NSWorkspace.shared.icon(forFile: folderURL.path)
+					icon.size = NSSize(width: 16, height: 16)
+					item.image = icon
+					menu.addItem(item)
+				}
+			}
+		} else {
+			let saveItem = NSMenuItem(title: "Save…", action: #selector(saveActiveDocument(_:)), keyEquivalent: "")
+			saveItem.target = self
+			saveItem.image = NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: nil)
+			menu.addItem(saveItem)
+
+			let duplicateItem = NSMenuItem(title: "Duplicate", action: #selector(duplicateActiveDocument(_:)), keyEquivalent: "")
+			duplicateItem.target = self
+			duplicateItem.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
+			menu.addItem(duplicateItem)
+
+			menu.addItem(.separator())
+
+			let copyNameItem = NSMenuItem(title: "Copy Title", action: #selector(copyActiveDocumentName(_:)), keyEquivalent: "")
+			copyNameItem.target = self
+			copyNameItem.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
+			menu.addItem(copyNameItem)
+		}
+
+		return menu
+	}
+
+	private func ancestorFolderURLs(for fileURL: URL) -> [URL]
+	{
+		var folders: [URL] = []
+		var current = fileURL.standardizedFileURL.deletingLastPathComponent()
+		while folders.count < 6 {
+			folders.append(current)
+			let parent = current.deletingLastPathComponent()
+			if parent.path == current.path { break }
+			current = parent
+		}
+		return folders
+	}
+
+	@objc private func renameActiveDocument(_ sender: Any?)
+	{
+		guard let document = documentProvider(), let oldURL = document.fileURL, let window = view.window else { return }
+		let alert = NSAlert()
+		alert.messageText = "Rename “\(oldURL.lastPathComponent)”"
+		alert.informativeText = "Enter a new name for this file."
+		alert.addButton(withTitle: "Rename")
+		alert.addButton(withTitle: "Cancel")
+
+		let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+		input.stringValue = oldURL.lastPathComponent
+		alert.accessoryView = input
+		alert.window.initialFirstResponder = input
+
+		alert.beginSheetModal(for: window) { [weak self] response in
+			guard let self, response == .alertFirstButtonReturn else { return }
+			let newName = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !newName.isEmpty, !newName.contains("/"), newName != oldURL.lastPathComponent else { return }
+			let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(newName)
+			do {
+				try FileManager.default.moveItem(at: oldURL, to: newURL)
+				document.fileURL = newURL
+				document.displayName = newURL.lastPathComponent
+				self.refreshHeader()
+				NotificationCenter.default.post(name: DocumentSession.stateDidChange, object: document)
+			} catch {
+				NSApp.presentError(error)
+			}
+		}
+	}
+
+	@objc private func saveActiveDocument(_ sender: Any?)
+	{
+		documentProvider()?.save(sender)
+	}
+
+	@objc private func duplicateActiveDocument(_ sender: Any?)
+	{
+		documentProvider()?.duplicate(sender)
+	}
+
+	@objc private func revertActiveDocument(_ sender: Any?)
+	{
+		documentProvider()?.revertToSaved(sender)
+	}
+
+	@objc private func revealActiveDocumentInFinder(_ sender: Any?)
+	{
+		guard let url = documentProvider()?.fileURL else { return }
+		NSWorkspace.shared.activateFileViewerSelecting([url])
+	}
+
+	@objc private func copyActiveDocumentPath(_ sender: Any?)
+	{
+		guard let path = documentProvider()?.fileURL?.path else { return }
+		NSPasteboard.general.clearContents()
+		NSPasteboard.general.setString(path, forType: .string)
+	}
+
+	@objc private func copyActiveDocumentName(_ sender: Any?)
+	{
+		guard let document = documentProvider() else { return }
+		let name = document.fileURL?.lastPathComponent ?? document.displayName ?? "Untitled"
+		NSPasteboard.general.clearContents()
+		NSPasteboard.general.setString(name, forType: .string)
+	}
+
+	@objc private func openAncestorFolder(_ sender: NSMenuItem)
+	{
+		guard let folderURL = sender.representedObject as? URL else { return }
+		NSWorkspace.shared.open(folderURL)
+	}
+}
+
+@MainActor
+private final class EditorTitleHeaderView: NSView
+{
+	var isInteractive: Bool = false {
+		didSet {
+			if !isInteractive { setHovered(false) }
+		}
+	}
+	var onClick: ((NSView) -> Void)?
+	var onHoverChanged: ((Bool) -> Void)?
+	var onAppearanceChanged: (() -> Void)?
+
+	private var isHovered = false
+	private var trackingArea: NSTrackingArea?
+
+	override init(frame frameRect: NSRect)
+	{
+		super.init(frame: frameRect)
+		wantsLayer = true
+		layer?.cornerRadius = 7
+		layer?.cornerCurve = .continuous
+	}
+
+	required init?(coder: NSCoder) { return nil }
+
+	override func viewDidChangeEffectiveAppearance()
+	{
+		super.viewDidChangeEffectiveAppearance()
+		updateHoverBackground()
+		onAppearanceChanged?()
+	}
+
+	override func updateTrackingAreas()
+	{
+		super.updateTrackingAreas()
+		if let area = trackingArea { removeTrackingArea(area) }
+		let area = NSTrackingArea(
+			rect: .zero,
+			options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+			owner: self,
+			userInfo: nil
+		)
+		addTrackingArea(area)
+		trackingArea = area
+	}
+
+	override func mouseEntered(with event: NSEvent)
+	{
+		super.mouseEntered(with: event)
+		guard isInteractive else { return }
+		setHovered(true)
+	}
+
+	override func mouseExited(with event: NSEvent)
+	{
+		super.mouseExited(with: event)
+		setHovered(false)
+	}
+
+	override func mouseUp(with event: NSEvent)
+	{
+		guard isInteractive else { super.mouseUp(with: event); return }
+		let point = convert(event.locationInWindow, from: nil)
+		if bounds.contains(point) {
+			onClick?(self)
+		}
+	}
+
+	override func rightMouseDown(with event: NSEvent)
+	{
+		guard isInteractive else { super.rightMouseDown(with: event); return }
+		onClick?(self)
+	}
+
+	private func setHovered(_ hovered: Bool)
+	{
+		guard isHovered != hovered else { return }
+		isHovered = hovered
+		updateHoverBackground()
+		onHoverChanged?(hovered)
+	}
+
+	private func updateHoverBackground()
+	{
+		effectiveAppearance.performAsCurrentDrawingAppearance {
+			layer?.backgroundColor = (isHovered && isInteractive)
+				? NSColor.labelColor.withAlphaComponent(0.065).cgColor
+				: NSColor.clear.cgColor
+		}
+	}
+}
+
+final class FloatingCardShadowView: NSView
+{
+	var cardCornerRadius: CGFloat = 10 { didSet { updateShadow() } }
+
+	override init(frame frameRect: NSRect)
+	{
+		super.init(frame: frameRect)
+		wantsLayer = true
+		layer?.masksToBounds = false
+		updateShadow()
+	}
+
+	required init?(coder: NSCoder) { return nil }
+
+	override func layout()
+	{
+		super.layout()
+		updateShadow()
+	}
+
+	override func viewDidChangeEffectiveAppearance()
+	{
+		super.viewDidChangeEffectiveAppearance()
+		updateShadow()
+	}
+
+	func updateShadow()
+	{
+		guard let layer else { return }
+		effectiveAppearance.performAsCurrentDrawingAppearance {
+			let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+			layer.masksToBounds = false
+			layer.shadowColor = NSColor.black.cgColor
+			layer.shadowOpacity = isDark ? 0.26 : 0.14
+			layer.shadowRadius = isDark ? 2.2 : 2.0
+			layer.shadowOffset = CGSize(width: 0, height: -0.5)
+			let radius = min(cardCornerRadius, min(bounds.width, bounds.height) / 2)
+			layer.shadowPath = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
+		}
 	}
 }
 
@@ -689,7 +1202,7 @@ final class EditorTabItemView: NSView
 		usesFileArtwork = artwork != nil
 		artworkTint = FileIconProvider.tintColor(for: document.fileURL, isLight: isLight)
 		iconView.image = artwork ?? NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
-		iconView.contentTintColor = usesFileArtwork ? artworkTint : .systemBlue
+		iconView.contentTintColor = usesFileArtwork ? artworkTint : .controlAccentColor
 	}
 
 	private func updateAppearance()

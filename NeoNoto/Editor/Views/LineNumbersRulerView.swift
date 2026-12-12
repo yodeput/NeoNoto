@@ -230,7 +230,7 @@ class LineNumbersRulerView: NSRulerView
 	override func drawHashMarksAndLabels(in rect: NSRect)
 	{
 		guard let textView				= textView,
-			  let textString: NSString	= textView.textStorage?.string as NSString?,
+			  let textString: NSString	= textView.textStorage?.mutableString,
 			  let layoutManager			= textView.layoutManager as? EditorLayoutManager,
 			  let textContainer			= textView.textContainer,
 			  let selectedRange			= textView.selectedRanges.first?.rangeValue

@@ -24,6 +24,12 @@ import Cocoa
 class BackgroundView: NSView
 {
 	@objc var backgroundColor: NSColor = NSColor.clear
+	var showsFloatingBorder: Bool = false {
+		didSet {
+			guard showsFloatingBorder != oldValue else { return }
+			applyFloatingBorder()
+		}
+	}
 	var matchesContainerCornerRadius: Bool = false {
 		didSet {
 			guard matchesContainerCornerRadius != oldValue else { return }
@@ -48,10 +54,17 @@ class BackgroundView: NSView
 		applyResolvedCornerRadius()
 	}
 
+	override func viewDidChangeEffectiveAppearance()
+	{
+		super.viewDidChangeEffectiveAppearance()
+		applyFloatingBorder()
+	}
+
 	override func viewDidMoveToWindow()
 	{
 		super.viewDidMoveToWindow()
 		applyResolvedCornerRadius()
+		applyFloatingBorder()
 	}
 
 	override func layout()
@@ -62,12 +75,30 @@ class BackgroundView: NSView
 		}
 	}
 
+	func applyFloatingBorder()
+	{
+		guard showsFloatingBorder else {
+			layer?.borderWidth = 0
+			layer?.borderColor = nil
+			return
+		}
+		wantsLayer = true
+		effectiveAppearance.performAsCurrentDrawingAppearance {
+			let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+			layer?.borderWidth = 0.5
+			layer?.borderColor = isDark
+				? NSColor.white.withAlphaComponent(0.11).cgColor
+				: NSColor.black.withAlphaComponent(0.08).cgColor
+		}
+	}
+
 	func applyResolvedCornerRadius()
 	{
 		guard matchesContainerCornerRadius else { return }
 		wantsLayer = true
 		layer?.cornerCurve = .continuous
 		layer?.masksToBounds = true
+		applyFloatingBorder()
 		if #available(macOS 27.0, *), let radii = effectiveCornerRadii {
 			let resolved = max(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight)
 			if resolved > 0 {

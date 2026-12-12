@@ -4,6 +4,7 @@ final class FileRowView: NSTableCellView
 {
 	weak var dirtyIndicator: NSImageView?
 	weak var closeButton: NSButton?
+	var onMiddleClick: (() -> Void)?
 	var hasUnsavedIndicator: Bool = false { didSet { updateTrailingAccessoryVisibility() } }
 	private(set) var isHovered: Bool = false
 	var fileIconURL: URL? { didSet { updateFileIcon() } }
@@ -11,6 +12,22 @@ final class FileRowView: NSTableCellView
 	private var usesFileArtwork = false
 	private var artworkTint: NSColor?
 	private var hoverTrackingArea: NSTrackingArea?
+
+	override init(frame frameRect: NSRect)
+	{
+		super.init(frame: frameRect)
+		wantsLayer = true
+		layer?.cornerRadius = 6
+		layer?.cornerCurve = .continuous
+	}
+
+	required init?(coder: NSCoder)
+	{
+		super.init(coder: coder)
+		wantsLayer = true
+		layer?.cornerRadius = 6
+		layer?.cornerCurve = .continuous
+	}
 
 	override func viewDidMoveToWindow()
 	{
@@ -23,6 +40,7 @@ final class FileRowView: NSTableCellView
 	{
 		super.viewDidChangeEffectiveAppearance()
 		updateFileIcon()
+		updateHoverBackground()
 	}
 
 	override func updateTrackingAreas()
@@ -54,11 +72,22 @@ final class FileRowView: NSTableCellView
 		setHovered(false)
 	}
 
+	override func otherMouseUp(with event: NSEvent)
+	{
+		let point = convert(event.locationInWindow, from: nil)
+		if event.buttonNumber == 2 && bounds.contains(point) {
+			onMiddleClick?()
+			return
+		}
+		super.otherMouseUp(with: event)
+	}
+
 	func setHovered(_ hovered: Bool)
 	{
 		guard isHovered != hovered else { return }
 		isHovered = hovered
 		updateTrailingAccessoryVisibility()
+		updateHoverBackground()
 	}
 
 	private func syncHoverWithCurrentPointer()
@@ -69,6 +98,16 @@ final class FileRowView: NSTableCellView
 		}
 		let location = convert(window.mouseLocationOutsideOfEventStream, from: nil)
 		setHovered(bounds.contains(location))
+	}
+
+	private func updateHoverBackground()
+	{
+		effectiveAppearance.performAsCurrentDrawingAppearance {
+			let showHover = isHovered && backgroundStyle != .emphasized
+			layer?.backgroundColor = showHover
+				? NSColor.labelColor.withAlphaComponent(0.05).cgColor
+				: NSColor.clear.cgColor
+		}
 	}
 
 	private func updateTrailingAccessoryVisibility()
@@ -89,13 +128,14 @@ final class FileRowView: NSTableCellView
 
 	private func updateIconTint()
 	{
-		imageView?.contentTintColor = usesFileArtwork ? artworkTint : (backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .systemBlue)
+		imageView?.contentTintColor = usesFileArtwork ? artworkTint : (backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .controlAccentColor)
 	}
 
 	override var backgroundStyle: NSView.BackgroundStyle
 	{
 		didSet {
 			updateIconTint()
+			updateHoverBackground()
 			let accessoryTint: NSColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .secondaryLabelColor
 			dirtyIndicator?.contentTintColor = accessoryTint
 			closeButton?.contentTintColor = accessoryTint

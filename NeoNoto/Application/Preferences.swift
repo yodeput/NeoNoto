@@ -56,7 +56,8 @@ import Cocoa
 
 	private static let expandedPreferenceKeys = [
 		"showsEditorAtLogin", "restoresDrafts", "remembersWindowFrame", "wrapsLines", "editorLineSpacing", "editorMargin",
-		"highlightsCurrentLine", "pageGuideColumn", "showsMinimap", "followsSystemAppearance", "lightThemeName", "darkThemeName"
+		"highlightsCurrentLine", "pageGuideColumn", "showsMinimap", "followsSystemAppearance", "lightThemeName", "darkThemeName",
+		"hudAlignment"
 	]
 
 	private static let allPreferences = [
@@ -299,6 +300,13 @@ import Cocoa
 	{
 		get { return InfoBarMode(intValue: value(forKey: Preferences.PreferenceEditorInfoBarMode) as? Int) }
 		set { set(newValue.rawValue, forKey: Preferences.PreferenceEditorInfoBarMode) }
+	}
+
+	/// 0 = Bottom Center (default), 1 = Bottom Right
+	@objc dynamic var hudAlignment: Int
+	{
+		get { return integer(forKey: "hudAlignment") == 1 ? 1 : 0 }
+		set { set(newValue == 1 ? 1 : 0, forKey: "hudAlignment") }
 	}
 
 	@objc dynamic var countWhitespacesInTotalCharacters: Bool
