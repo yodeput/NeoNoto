@@ -5,7 +5,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 {
 	let splitViewController = NSSplitViewController()
 	let filesSidebarController = FilesSidebarController()
-	let findSidebarController = FindReplaceSidebarController()
+	let rightInspectorController = RightInspectorController()
+	var findSidebarController: FindReplaceSidebarController { rightInspectorController.findController }
 	private(set) var filesSidebarItem: NSSplitViewItem!
 	private(set) var editorSplitItem: NSSplitViewItem!
 	private(set) var findSidebarItem: NSSplitViewItem!
@@ -53,13 +54,23 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		welcomeController.view = makeWelcomeView()
 		editorPanelController.documentProvider = { [weak self] in self?.session.activeDocument }
 		editorPanelController.tabDocumentsProvider = { [weak self] in
-			self?.session.documents.filter { !$0.isSessionClosed } ?? []
+			guard let self else { return [] }
+			var result = self.session.documents.filter { !$0.isSessionClosed }
+			for draft in self.session.recoveredDocuments where !draft.isSessionClosed && !result.contains(where: { $0 === draft }) {
+				result.append(draft)
+			}
+			return result
 		}
 		editorPanelController.activateDocument = { [weak self] document in
 			self?.session.activate(document)
 		}
 		editorPanelController.closeDocument = { [weak self] document in
-			self?.session.requestClose(document)
+			guard let self else { return }
+			if self.session.documents.contains(where: { $0 === document }) {
+				self.session.requestClose(document)
+			} else {
+				self.session.requestDeleteDraft(document)
+			}
 		}
 		editorPanelController.newDocumentHandler = {
 			NSDocumentController.shared.newDocument(nil)
@@ -71,9 +82,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		if #available(macOS 26.0, *) { content.automaticallyAdjustsSafeAreaInsets = true }
 		splitViewController.addSplitViewItem(sidebar)
 		splitViewController.addSplitViewItem(content)
-		findSidebarController.editorProvider = { [weak self] in self?.session.activeDocument?.editorController?.textView }
-		findSidebarController.closeHandler = { [weak self] in self?.toggleFindSidebar(nil) }
-		let findSidebar = NSSplitViewItem(viewController: findSidebarController)
+		rightInspectorController.documentProvider = { [weak self] in self?.session.activeDocument }
+		rightInspectorController.editorProvider = { [weak self] in self?.session.activeDocument?.editorController?.textView }
+		rightInspectorController.closeHandler = { [weak self] in self?.toggleFindSidebar(nil) }
+		let findSidebar = NSSplitViewItem(viewController: rightInspectorController)
 		findSidebar.canCollapse = true
 		findSidebar.minimumThickness = 260
 		findSidebar.maximumThickness = 400
@@ -300,6 +312,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 
 	func showFindSidebar(replace: Bool = false)
 	{
+		rightInspectorController.selectTab(.find)
 		setSidebarCollapsed(findSidebarItem, collapsed: false)
 		findSidebarController.focus(replace: replace)
 	}
@@ -354,6 +367,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		editorPanelController.fileIconIsLight = name == .aqua
 		if window?.appearance?.name != name { window?.appearance = NSAppearance(named: name) }
 		window?.backgroundColor = .clear
+		shellController.applyThemeTint(theme)
+		editorPanelController.applyThemeTint(theme)
 		editorPanelController.cardView.backgroundColor = theme.editorBackground
 		editorPanelController.cardView.applyResolvedCornerRadius()
 		editorPanelController.cardView.needsDisplay = true
@@ -363,7 +378,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 	{
 		editorPanelController.refreshHeader()
 		toolbarController.updateState()
-		findSidebarController.updateEditor()
+		rightInspectorController.updateContext()
 	}
 
 	private func setContentController(_ controller: NSViewController)

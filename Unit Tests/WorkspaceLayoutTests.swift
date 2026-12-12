@@ -513,7 +513,7 @@ struct SettingsBehaviorTests
 		defer { window.orderOut(nil) }
 		if #available(macOS 14.0, *) {
 			let host = try #require(window.contentViewController as? NSHostingController<SettingsRootView>)
-			#expect(host.rootView.panes.count == 4)
+			#expect(host.rootView.panes.count == 5)
 			for pane in SettingsPane.allCases {
 				host.rootView.navigation.select(pane)
 				window.contentView?.layoutSubtreeIfNeeded()
@@ -521,7 +521,7 @@ struct SettingsBehaviorTests
 				#expect(host.rootView.panes[pane.rawValue].view.window === window)
 			}
 			host.rootView.navigation.goBack()
-			#expect(host.rootView.navigation.currentPane == .appearance)
+			#expect(host.rootView.navigation.currentPane == .shortcuts)
 			host.rootView.navigation.goForward()
 			#expect(host.rootView.navigation.currentPane == .about)
 			#expect(window.toolbarStyle == .unified)
@@ -530,12 +530,30 @@ struct SettingsBehaviorTests
 		let split = try #require(window.contentViewController as? NSSplitViewController)
 		let scroll = try #require(split.splitViewItems.first?.viewController.view as? NSScrollView)
 		let list = try #require(scroll.documentView as? NSTableView)
-		#expect(list.numberOfRows == 4)
-		for row in 0..<4 {
+		#expect(list.numberOfRows == 5)
+		for row in 0..<5 {
 			list.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
 			window.contentView?.layoutSubtreeIfNeeded()
-			#expect(window.title == ["General", "Editor", "Appearance", "About"][row])
+			#expect(window.title == ["General", "Editor", "Appearance", "Shortcuts", "About"][row])
 			#expect(split.splitViewItems.last?.viewController.view.subviews.count == 1)
+		}
+	}
+
+	@Test func shortcutsSettingsExposesCategorizedShortcutsAndSearch() throws
+	{
+		let controller = ShortcutsSettingsController()
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 560), styleMask: [.titled], backing: .buffered, defer: false)
+		window.contentViewController = controller
+		defer { window.orderOut(nil) }
+		window.contentView?.layoutSubtreeIfNeeded()
+		#expect(KeyboardShortcutCategory.all.count == 5)
+		#expect(KeyboardShortcutCategory.filtered(by: "Minimap").flatMap(\.items).contains { $0.title == "Toggle Minimap" })
+		#expect(KeyboardShortcutCategory.filtered(by: "zzznomatch").isEmpty)
+		#expect(SettingsSearchIndex.search("minimap").contains { $0.pane == .editor })
+		#expect(SettingsSearchIndex.search("dracula").contains { $0.pane == .appearance })
+		#expect(SettingsSearchIndex.search("login").contains { $0.pane == .general })
+		if #available(macOS 13.0, *) {
+			#expect(controller.children.contains { $0 is NSHostingController<ShortcutsSettingsView> })
 		}
 	}
 
@@ -1586,5 +1604,182 @@ struct EditorMinimapLayoutTests
 
 		preferences.resetToDefault()
 		#expect(preferences.showsMinimap)
+	}
+}
+
+@Suite("Right inspector", .serialized)
+@MainActor
+struct RightInspectorTests
+{
+	@Test func inspectorSwitchesTabsAndShowFindReturnsToFindTab() throws
+	{
+		let session = DocumentSession()
+		let document = Document()
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		let workspace = session.windowController
+		let window = try #require(workspace.window)
+		defer {
+			document.updateChangeCount(.changeCleared)
+			document.close()
+			window.orderOut(nil)
+		}
+		window.setFrame(NSRect(x: 100, y: 100, width: 1100, height: 640), display: true)
+		session.showWindow()
+
+		let inspector = workspace.rightInspectorController
+		_ = inspector.view
+		#expect(inspector.selectedTab == .info)
+		#expect(RightInspectorController.Tab.info.rawValue == 0)
+		#expect(RightInspectorController.Tab.outline.rawValue == 1)
+		#expect(RightInspectorController.Tab.find.rawValue == 2)
+		#expect(inspector.tabControl.selectedSegment == RightInspectorController.Tab.info.rawValue)
+
+		inspector.selectTab(.outline)
+		#expect(inspector.selectedTab == .outline)
+		#expect(inspector.tabControl.selectedSegment == RightInspectorController.Tab.outline.rawValue)
+
+		// Closing and reopening via toggleFindSidebar preserves the active tab.
+		workspace.toggleFindSidebar(nil)
+		#expect(!workspace.findSidebarItem.isCollapsed)
+		#expect(inspector.selectedTab == .outline)
+		workspace.toggleFindSidebar(nil)
+		#expect(workspace.findSidebarItem.isCollapsed)
+		workspace.toggleFindSidebar(nil)
+		#expect(!workspace.findSidebarItem.isCollapsed)
+		#expect(inspector.selectedTab == .outline)
+
+		// Switching to Info and then invoking showFindSidebar switches to Find.
+		inspector.selectTab(.info)
+		#expect(inspector.selectedTab == .info)
+		workspace.showFindSidebar(replace: false)
+		#expect(!workspace.findSidebarItem.isCollapsed)
+		#expect(inspector.selectedTab == .find)
+	}
+
+	@Test func findSidebarPopulatesClickableMatchListAndJumpsToRow() throws
+	{
+		let editor = EditorView()
+		editor.string = "alpha line\nbeta needle here\ngamma line\ndelta NEEDLE end"
+		let panel = FindReplaceSidebarController()
+		panel.editorProvider = { editor }
+		_ = panel.view
+
+		panel.findField.stringValue = "needle"
+		panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: panel.findField))
+		#expect(panel.matchItems.count == 2)
+		#expect(panel.matchItems[0].lineNumber == 2)
+		#expect(panel.matchItems[0].preview == "beta needle here")
+		#expect(panel.matchItems[1].lineNumber == 4)
+		#expect(panel.matchItems[1].preview == "delta NEEDLE end")
+
+		panel.resultsTableView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+		panel.selectMatchRow(nil)
+		#expect(editor.selectedRange() == panel.matchItems[1].range)
+	}
+
+	@Test func outlineScannerParsesMarkdownJsonSwiftAndMarkersAndFilters() throws
+	{
+		let markdown = """
+		# Intro
+		```markdown
+		# Not a heading
+		```
+		## Details
+		<!-- TODO: expand details -->
+		"""
+		let mdItems = DocumentOutlineScanner.scan(text: markdown, language: .markdown)
+		#expect(mdItems.map(\.title) == ["Intro", "Details", "TODO: expand details -->"])
+		#expect(mdItems.map(\.kind) == [.heading, .heading, .marker])
+		#expect(mdItems[0].level == 0)
+		#expect(mdItems[1].level == 1)
+
+		let json = """
+		{
+		  "name": "NeoNoto",
+		  "settings": {
+		    "tabSize": 4
+		  }
+		}
+		"""
+		let jsonItems = DocumentOutlineScanner.scan(text: json, language: .json)
+		#expect(jsonItems.map(\.title) == ["name", "settings", "tabSize"])
+
+		let swift = """
+		final class EditorController {
+			// MARK: Lifecycle
+			func loadView() {}
+		}
+		"""
+		let swiftItems = DocumentOutlineScanner.scan(text: swift, language: .swift)
+		#expect(swiftItems.map(\.title) == ["EditorController", "MARK: Lifecycle", "loadView()"])
+		#expect(swiftItems.map(\.kind) == [.type, .marker, .function])
+
+		// Verify OutlineSidebarController live filtering and click-to-jump.
+		let document = Document()
+		document.fileType = "public.plain-text"
+		document.fileURL = URL(fileURLWithPath: "/tmp/NeoNoto-outline-test.swift")
+		defer {
+			document.fileURL = nil
+			document.updateChangeCount(.changeCleared)
+			document.close()
+		}
+		let editor = EditorView()
+		editor.string = swift
+		let outline = OutlineSidebarController()
+		outline.documentProvider = { document }
+		outline.editorProvider = { editor }
+		_ = outline.view
+
+		#expect(outline.filteredItems.count == 3)
+		outline.filterField.stringValue = "loadView"
+		outline.filterChanged(nil)
+		#expect(outline.filteredItems.count == 1)
+		outline.tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+		outline.jumpToSelectedItem(nil)
+		#expect(editor.selectedRange() == outline.filteredItems[0].range)
+	}
+
+	@Test func documentInfoShowsLiveStatsAndTogglesPreferences() throws
+	{
+		let previousWrap = Preferences.instance.wrapsLines
+		let previousMinimap = Preferences.instance.showsMinimap
+		defer {
+			Preferences.instance.wrapsLines = previousWrap
+			Preferences.instance.showsMinimap = previousMinimap
+		}
+
+		let document = Document()
+		document.fileType = "public.plain-text"
+		document.fileURL = URL(fileURLWithPath: "/tmp/NeoNoto-info-test.swift")
+		defer {
+			document.fileURL = nil
+			document.updateChangeCount(.changeCleared)
+			document.close()
+		}
+		let editor = EditorView()
+		editor.string = "hello world\nsecond line here"
+		editor.setSelectedRange(NSRange(location: 0, length: 5))
+
+		let info = DocumentInfoSidebarController()
+		info.documentProvider = { document }
+		info.editorProvider = { editor }
+		_ = info.view
+
+		#expect(info.linesValue.stringValue == "2")
+		#expect(info.wordsValue.stringValue == "5")
+		#expect(info.charsValue.stringValue == "28")
+		#expect(info.selectionValue.stringValue == "5 chars")
+		#expect(info.languageValue.stringValue == "Swift")
+
+		let initialWrap = Preferences.instance.wrapsLines
+		info.wrapCheckbox.state = initialWrap ? .off : .on
+		info.wrapCheckbox.sendAction(info.wrapCheckbox.action, to: info.wrapCheckbox.target)
+		#expect(Preferences.instance.wrapsLines == !initialWrap)
+
+		let initialMinimap = Preferences.instance.showsMinimap
+		info.minimapCheckbox.state = initialMinimap ? .off : .on
+		info.minimapCheckbox.sendAction(info.minimapCheckbox.action, to: info.minimapCheckbox.target)
+		#expect(Preferences.instance.showsMinimap == !initialMinimap)
 	}
 }

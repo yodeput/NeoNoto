@@ -49,7 +49,7 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 	let footerView = NSView()
 	let newDocumentButton = NSButton()
 	let settingsButton = NSButton()
-	private let scrollView = NSScrollView()
+	let scrollView = NSScrollView()
 	private let emptyLabel = NSTextField(wrappingLabelWithString: "No Recent Files")
 	private let emptyState = NSStackView()
 	private var observers: [NSObjectProtocol] = []
@@ -87,6 +87,7 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		tableView.rowMenu = { [weak self] row in self?.contextMenu(forRow: row) }
 		scrollView.documentView = tableView
 		scrollView.hasVerticalScroller = true
+		scrollView.autohidesScrollers = true
 		scrollView.drawsBackground = false
 		scrollView.contentView.drawsBackground = false
 		scrollView.automaticallyAdjustsContentInsets = true
@@ -188,6 +189,7 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		urls = history.filter { query.isEmpty || $0.lastPathComponent.localizedStandardContains(query) }
 		entries = visibleDocuments.map(Entry.document) + [.recentHeader] + urls.map(Entry.file)
 		tableView.reloadData()
+		scrollView.tile()
 		let activeKey = activeDocument().map { $0.fileURL?.absoluteString ?? String(describing: ObjectIdentifier($0)) }
 		if let key = activeKey ?? selectedKey, let row = entries.firstIndex(where: { $0.key == key }) {
 			tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)

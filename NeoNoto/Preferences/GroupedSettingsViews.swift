@@ -614,3 +614,198 @@ private struct AboutLinkRow: View
 		.buttonStyle(.plain)
 	}
 }
+
+struct KeyboardShortcutEntry: Identifiable, Hashable
+{
+	let id: String
+	let title: String
+	let keys: [String]
+
+	init(_ title: String, keys: [String])
+	{
+		self.id = title
+		self.title = title
+		self.keys = keys
+	}
+
+	var searchableKeys: String { keys.joined(separator: " ") }
+}
+
+struct KeyboardShortcutCategory: Identifiable
+{
+	let id: String
+	let title: String
+	let items: [KeyboardShortcutEntry]
+
+	static let all: [KeyboardShortcutCategory] = [
+		KeyboardShortcutCategory(id: "documents", title: "Documents", items: [
+			.init("New Document", keys: ["⌘", "N"]),
+			.init("Open…", keys: ["⌘", "O"]),
+			.init("Reopen with Encoding…", keys: ["⌥", "⌘", "O"]),
+			.init("Close Document", keys: ["⌘", "W"]),
+			.init("Save", keys: ["⌘", "S"]),
+			.init("Save As…", keys: ["⇧", "⌘", "S"]),
+			.init("Save with Encoding…", keys: ["⌥", "⌘", "S"]),
+			.init("Revert to Saved", keys: ["⌘", "R"]),
+			.init("Page Setup…", keys: ["⇧", "⌘", "P"]),
+			.init("Print…", keys: ["⌘", "P"])
+		]),
+		KeyboardShortcutCategory(id: "editing", title: "Editing", items: [
+			.init("Undo", keys: ["⌘", "Z"]),
+			.init("Redo", keys: ["⇧", "⌘", "Z"]),
+			.init("Increase Indentation", keys: ["⌘", "]"]),
+			.init("Decrease Indentation", keys: ["⌘", "["]),
+			.init("Capitalize", keys: ["⌃", "⌥", "⌘", "C"]),
+			.init("Show Spelling & Grammar", keys: ["⌘", ":"]),
+			.init("Check Document Now", keys: ["⌘", ";"])
+		]),
+		KeyboardShortcutCategory(id: "find", title: "Find & Navigation", items: [
+			.init("Find…", keys: ["⌘", "F"]),
+			.init("Find and Replace…", keys: ["⌥", "⌘", "F"]),
+			.init("Find Next", keys: ["⌘", "G"]),
+			.init("Find Previous", keys: ["⇧", "⌘", "G"]),
+			.init("Use Selection for Find", keys: ["⌘", "E"]),
+			.init("Jump to Selection", keys: ["⌘", "J"]),
+			.init("Go to Line…", keys: ["⌘", "L"])
+		]),
+		KeyboardShortcutCategory(id: "view", title: "View", items: [
+			.init("Toggle Sidebar", keys: ["⌃", "⌘", "S"]),
+			.init("Toggle Toolbar", keys: ["⌥", "⌘", "T"]),
+			.init("Toggle Line Numbers", keys: ["⌥", "⌘", "L"]),
+			.init("Toggle Minimap", keys: ["⌃", "⇧", "⌘", "M"]),
+			.init("Info Bar: Hidden", keys: ["⌃", "⇧", "1"]),
+			.init("Info Bar: Floating HUD", keys: ["⌃", "⇧", "2"]),
+			.init("Info Bar: Status Bar", keys: ["⌃", "⇧", "3"]),
+			.init("Increase Font Size", keys: ["⌘", "+"]),
+			.init("Decrease Font Size", keys: ["⌘", "-"]),
+			.init("Reset Font Size", keys: ["⌘", "0"]),
+			.init("Toggle Full Screen", keys: ["⌃", "⌘", "F"])
+		]),
+		KeyboardShortcutCategory(id: "app", title: "Application", items: [
+			.init("Settings…", keys: ["⌘", ","]),
+			.init("Minimize Window", keys: ["⌘", "M"]),
+			.init("Hide NeoNoto", keys: ["⌘", "H"]),
+			.init("Hide Others", keys: ["⌥", "⌘", "H"]),
+			.init("Quit NeoNoto", keys: ["⌘", "Q"])
+		])
+	]
+
+	static func filtered(by query: String) -> [KeyboardShortcutCategory]
+	{
+		let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty else { return all }
+		return all.compactMap { category in
+			let matched = category.items.filter {
+				$0.title.localizedCaseInsensitiveContains(trimmed)
+					|| $0.searchableKeys.localizedCaseInsensitiveContains(trimmed)
+					|| category.title.localizedCaseInsensitiveContains(trimmed)
+			}
+			return matched.isEmpty ? nil : KeyboardShortcutCategory(id: category.id, title: category.title, items: matched)
+		}
+	}
+}
+
+@available(macOS 13.0, *)
+struct ShortcutsSettingsView: View
+{
+	let openSystemKeyboardSettings: () -> Void
+	@State private var searchText = ""
+
+	private var categories: [KeyboardShortcutCategory]
+	{
+		KeyboardShortcutCategory.filtered(by: searchText)
+	}
+
+	var body: some View
+	{
+		VStack(spacing: 0) {
+			HStack(spacing: 8) {
+				Image(systemName: "magnifyingglass")
+					.foregroundStyle(.secondary)
+				TextField("Filter shortcuts…", text: $searchText)
+					.textFieldStyle(.plain)
+				if !searchText.isEmpty {
+					Button {
+						searchText = ""
+					} label: {
+						Image(systemName: "xmark.circle.fill")
+							.foregroundStyle(.secondary)
+					}
+					.buttonStyle(.plain)
+					.accessibilityLabel("Clear filter")
+				}
+			}
+			.padding(.horizontal, 10)
+			.padding(.vertical, 7)
+			.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+			.overlay {
+				RoundedRectangle(cornerRadius: 8, style: .continuous)
+					.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
+			}
+			.padding(.horizontal, 20)
+			.padding(.top, 14)
+			.padding(.bottom, 6)
+
+			Form {
+				if categories.isEmpty {
+					Section {
+						Text("No matching shortcuts.")
+							.foregroundStyle(.secondary)
+							.frame(maxWidth: .infinity, alignment: .center)
+							.padding(.vertical, 12)
+					}
+				} else {
+					ForEach(categories) { category in
+						Section(category.title) {
+							ForEach(category.items) { entry in
+								HStack {
+									Text(entry.title)
+									Spacer(minLength: 16)
+									HStack(spacing: 4) {
+										ForEach(Array(entry.keys.enumerated()), id: \.offset) { _, key in
+											ShortcutKeycap(label: key)
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+
+				Section {
+					HStack {
+						VStack(alignment: .leading, spacing: 2) {
+							Text("Customize menu shortcuts")
+							Text("Override any NeoNoto menu shortcut in macOS System Settings → Keyboard → App Shortcuts.")
+								.font(.caption)
+								.foregroundStyle(.secondary)
+						}
+						Spacer(minLength: 12)
+						Button("Keyboard Settings…", action: openSystemKeyboardSettings)
+					}
+				}
+			}
+			.formStyle(.grouped)
+		}
+	}
+}
+
+@available(macOS 13.0, *)
+private struct ShortcutKeycap: View
+{
+	let label: String
+
+	var body: some View
+	{
+		Text(label)
+			.font(.system(size: 11.5, weight: .medium, design: .rounded))
+			.foregroundStyle(.secondary)
+			.frame(minWidth: 22, minHeight: 20)
+			.padding(.horizontal, 4)
+			.background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+			.overlay {
+				RoundedRectangle(cornerRadius: 5, style: .continuous)
+					.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+			}
+	}
+}

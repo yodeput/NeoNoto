@@ -25,15 +25,21 @@ final class EditorPanelController: NSViewController
 	var layoutDidChange: (() -> Void)?
 
 	private static let tabBarHeight: CGFloat = 32
-	private let tabScrollView = EditorTabBarScrollView()
+	let tabScrollView = EditorTabBarScrollView()
+	let leadingScrollIndicator = NSButton()
+	let trailingScrollIndicator = NSButton()
+	let scrollIndicatorThumb = NSView()
 	private let tabStackView = NSStackView()
 	private let tabSeparator = NSBox()
 	private let newTabButton = NSButton()
 	private var tabBarHeightConstraint: NSLayoutConstraint?
+	private var scrollThumbLeadingConstraint: NSLayoutConstraint?
+	private var scrollThumbWidthConstraint: NSLayoutConstraint?
 	private var stateObservers: [NSObjectProtocol] = []
 	private var presentedController: NSViewController?
 	private var headerTopConstraint: NSLayoutConstraint?
 	private var titleLeadingConstraint: NSLayoutConstraint?
+	private var topBarTintView: NSView?
 
 	override func loadView()
 	{
@@ -76,6 +82,17 @@ final class EditorPanelController: NSViewController
 
 	deinit { stateObservers.forEach(NotificationCenter.default.removeObserver) }
 
+	func applyThemeTint(_ theme: EditorTheme)
+	{
+		let isDark = theme.editorBackground.isDarkColor
+		if #available(macOS 26.0, *), let glass = topBarBackgroundView as? NSGlassEffectView {
+			glass.tintColor = theme.translucentWindowTint(intensity: isDark ? 0.26 : 0.30)
+		}
+		if let tintView = topBarTintView {
+			tintView.layer?.backgroundColor = theme.translucentWindowTint(intensity: isDark ? 0.20 : 0.24).cgColor
+		}
+	}
+
 	private func configureHeader()
 	{
 		let surface: NSView
@@ -93,10 +110,22 @@ final class EditorPanelController: NSViewController
 			material.material = .headerView
 			material.blendingMode = .withinWindow
 			material.state = .followsWindowActiveState
+			let tintOverlay = NSView()
+			tintOverlay.wantsLayer = true
+			tintOverlay.translatesAutoresizingMaskIntoConstraints = false
+			material.addSubview(tintOverlay)
+			NSLayoutConstraint.activate([
+				tintOverlay.leadingAnchor.constraint(equalTo: material.leadingAnchor),
+				tintOverlay.trailingAnchor.constraint(equalTo: material.trailingAnchor),
+				tintOverlay.topAnchor.constraint(equalTo: material.topAnchor),
+				tintOverlay.bottomAnchor.constraint(equalTo: material.bottomAnchor)
+			])
+			topBarTintView = tintOverlay
 			surface = material
 			surfaceContent = material
 		}
 		topBarBackgroundView = surface
+		applyThemeTint(Preferences.instance.editorTheme)
 		surface.translatesAutoresizingMaskIntoConstraints = false
 		cardView.addSubview(surface)
 		if surfaceContent !== surface {
@@ -186,11 +215,24 @@ final class EditorPanelController: NSViewController
 		tabScrollView.documentView = documentContainer
 		tabScrollView.drawsBackground = false
 		tabScrollView.contentView.drawsBackground = false
+		tabScrollView.contentView.postsBoundsChangedNotifications = true
 		tabScrollView.borderType = .noBorder
 		tabScrollView.hasHorizontalScroller = false
 		tabScrollView.hasVerticalScroller = false
 		tabScrollView.translatesAutoresizingMaskIntoConstraints = false
 		tabBarView.addSubview(tabScrollView)
+
+		configureScrollIndicatorButton(leadingScrollIndicator, symbol: "chevron.left", label: "Scroll Tabs Left", action: #selector(scrollTabsLeft(_:)))
+		configureScrollIndicatorButton(trailingScrollIndicator, symbol: "chevron.right", label: "Scroll Tabs Right", action: #selector(scrollTabsRight(_:)))
+		tabBarView.addSubview(leadingScrollIndicator)
+		tabBarView.addSubview(trailingScrollIndicator)
+
+		scrollIndicatorThumb.wantsLayer = true
+		scrollIndicatorThumb.layer?.cornerRadius = 1
+		scrollIndicatorThumb.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.28).cgColor
+		scrollIndicatorThumb.isHidden = true
+		scrollIndicatorThumb.translatesAutoresizingMaskIntoConstraints = false
+		tabBarView.addSubview(scrollIndicatorThumb)
 
 		newTabButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New Document")?
 			.withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
@@ -205,6 +247,11 @@ final class EditorPanelController: NSViewController
 		newTabButton.translatesAutoresizingMaskIntoConstraints = false
 		tabBarView.addSubview(newTabButton)
 
+		let thumbLeading = scrollIndicatorThumb.leadingAnchor.constraint(equalTo: tabScrollView.leadingAnchor)
+		let thumbWidth = scrollIndicatorThumb.widthAnchor.constraint(equalToConstant: 0)
+		scrollThumbLeadingConstraint = thumbLeading
+		scrollThumbWidthConstraint = thumbWidth
+
 		NSLayoutConstraint.activate([
 			tabSeparator.leadingAnchor.constraint(equalTo: tabBarView.leadingAnchor),
 			tabSeparator.trailingAnchor.constraint(equalTo: tabBarView.trailingAnchor),
@@ -215,11 +262,95 @@ final class EditorPanelController: NSViewController
 			tabScrollView.topAnchor.constraint(equalTo: tabSeparator.bottomAnchor),
 			tabScrollView.bottomAnchor.constraint(equalTo: tabBarView.bottomAnchor),
 			documentContainer.heightAnchor.constraint(equalTo: tabScrollView.contentView.heightAnchor),
+			leadingScrollIndicator.leadingAnchor.constraint(equalTo: tabScrollView.leadingAnchor, constant: 2),
+			leadingScrollIndicator.centerYAnchor.constraint(equalTo: tabScrollView.centerYAnchor),
+			leadingScrollIndicator.widthAnchor.constraint(equalToConstant: 18),
+			leadingScrollIndicator.heightAnchor.constraint(equalToConstant: 22),
+			trailingScrollIndicator.trailingAnchor.constraint(equalTo: tabScrollView.trailingAnchor, constant: -2),
+			trailingScrollIndicator.centerYAnchor.constraint(equalTo: tabScrollView.centerYAnchor),
+			trailingScrollIndicator.widthAnchor.constraint(equalToConstant: 18),
+			trailingScrollIndicator.heightAnchor.constraint(equalToConstant: 22),
+			thumbLeading,
+			thumbWidth,
+			scrollIndicatorThumb.bottomAnchor.constraint(equalTo: tabBarView.bottomAnchor, constant: -1),
+			scrollIndicatorThumb.heightAnchor.constraint(equalToConstant: 2),
 			newTabButton.trailingAnchor.constraint(equalTo: tabBarView.trailingAnchor, constant: -8),
 			newTabButton.centerYAnchor.constraint(equalTo: tabScrollView.centerYAnchor),
 			newTabButton.widthAnchor.constraint(equalToConstant: 24),
 			newTabButton.heightAnchor.constraint(equalToConstant: 24),
 		])
+
+		stateObservers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: tabScrollView.contentView, queue: .main) { [weak self] _ in
+			self?.updateTabScrollIndicators()
+		})
+	}
+
+	private func configureScrollIndicatorButton(_ button: NSButton, symbol: String, label: String, action: Selector)
+	{
+		button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
+			.withSymbolConfiguration(.init(pointSize: 9, weight: .bold))
+		button.imagePosition = .imageOnly
+		button.bezelStyle = .inline
+		button.isBordered = false
+		button.wantsLayer = true
+		button.layer?.cornerRadius = 5
+		button.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.85).cgColor
+		button.contentTintColor = .secondaryLabelColor
+		button.toolTip = label
+		button.setAccessibilityLabel(label)
+		button.target = self
+		button.action = action
+		button.isHidden = true
+		button.translatesAutoresizingMaskIntoConstraints = false
+	}
+
+	@objc private func scrollTabsLeft(_ sender: Any?) { scrollTabs(by: -140) }
+	@objc private func scrollTabsRight(_ sender: Any?) { scrollTabs(by: 140) }
+
+	private func scrollTabs(by delta: CGFloat)
+	{
+		let clip = tabScrollView.contentView
+		let maxX = max(0, (tabScrollView.documentView?.bounds.width ?? 0) - clip.bounds.width)
+		let targetX = min(max(0, clip.bounds.origin.x + delta), maxX)
+		clip.scroll(to: NSPoint(x: targetX, y: clip.bounds.origin.y))
+		tabScrollView.reflectScrolledClipView(clip)
+		updateTabScrollIndicators()
+	}
+
+	func updateTabScrollIndicators()
+	{
+		guard isTabBarVisible else {
+			leadingScrollIndicator.isHidden = true
+			trailingScrollIndicator.isHidden = true
+			scrollIndicatorThumb.isHidden = true
+			return
+		}
+		let visibleWidth = tabScrollView.contentView.bounds.width
+		let contentWidth = tabScrollView.documentView?.bounds.width ?? 0
+		let overflow = contentWidth - visibleWidth
+		guard visibleWidth > 0, overflow > 1 else {
+			leadingScrollIndicator.isHidden = true
+			trailingScrollIndicator.isHidden = true
+			scrollIndicatorThumb.isHidden = true
+			return
+		}
+		let originX = max(0, min(tabScrollView.contentView.bounds.origin.x, overflow))
+		leadingScrollIndicator.isHidden = originX <= 1
+		trailingScrollIndicator.isHidden = originX >= overflow - 1
+
+		let trackWidth = max(0, visibleWidth - 8)
+		let thumbWidth = min(trackWidth, max(24, trackWidth * (visibleWidth / contentWidth)))
+		let progress = overflow > 0 ? originX / overflow : 0
+		let thumbLeading = 4 + progress * max(0, trackWidth - thumbWidth)
+		scrollThumbLeadingConstraint?.constant = thumbLeading
+		scrollThumbWidthConstraint?.constant = thumbWidth
+		scrollIndicatorThumb.isHidden = false
+		view.effectiveAppearance.performAsCurrentDrawingAppearance {
+			scrollIndicatorThumb.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.28).cgColor
+			let pillBG = NSColor.controlBackgroundColor.withAlphaComponent(0.85).cgColor
+			leadingScrollIndicator.layer?.backgroundColor = pillBG
+			trailingScrollIndicator.layer?.backgroundColor = pillBG
+		}
 	}
 
 	@objc private func createNewTabDocument(_ sender: Any?)
@@ -282,6 +413,7 @@ final class EditorPanelController: NSViewController
 			tabStackView.layoutSubtreeIfNeeded()
 			activeItem.scrollToVisible(activeItem.bounds)
 		}
+		updateTabScrollIndicators()
 	}
 
 	private func updateTabBarVisibility(animated: Bool)
@@ -362,6 +494,7 @@ final class EditorPanelController: NSViewController
 		}
 		hasLaidOutHeader = true
 		updateEditorTopBarOverlay()
+		updateTabScrollIndicators()
 		layoutDidChange?()
 	}
 
@@ -381,7 +514,7 @@ private final class FlippedTabContainerView: NSView
 	override var isFlipped: Bool { true }
 }
 
-private final class EditorTabBarScrollView: NSScrollView
+final class EditorTabBarScrollView: NSScrollView
 {
 	override func scrollWheel(with event: NSEvent)
 	{

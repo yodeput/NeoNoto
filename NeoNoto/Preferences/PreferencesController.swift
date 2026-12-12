@@ -331,6 +331,40 @@ final class AboutSettingsController: NSViewController
 	}
 }
 
+final class ShortcutsSettingsController: NSViewController
+{
+	static let keyboardSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
+
+	override func loadView()
+	{
+		if #available(macOS 13.0, *) {
+			let hosting = NSHostingController(rootView: ShortcutsSettingsView(
+				openSystemKeyboardSettings: { [weak self] in self?.openSystemKeyboardSettings(nil) }
+			))
+			hosting.sizingOptions = []
+			addChild(hosting)
+			view = hosting.view
+			return
+		}
+		let sections = KeyboardShortcutCategory.all.map { category in
+			let rows = category.items.map { item -> NSView in
+				let badge = NSTextField(labelWithString: item.keys.joined(separator: " "))
+				badge.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+				badge.textColor = .secondaryLabelColor
+				return SettingsForm.row(item.title, badge)
+			}
+			return SettingsForm.section(category.title, rows)
+		}
+		view = SettingsForm.page(sections)
+	}
+
+	@objc private func openSystemKeyboardSettings(_ sender: Any?)
+	{
+		guard let url = Self.keyboardSettingsURL else { return }
+		NSWorkspace.shared.open(url)
+	}
+}
+
 final class SettingsToggleRow: NSStackView
 {
 	let toggle: NSSwitch
@@ -358,8 +392,8 @@ final class SettingsToggleRow: NSStackView
 
 final class SettingsWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSToolbarDelegate
 {
-	private let names = ["General", "Editor", "Appearance", "About"]
-	private let symbols = ["gearshape", "doc.text", "circle.lefthalf.filled", "info.circle"]
+	private let names = ["General", "Editor", "Appearance", "Shortcuts", "About"]
+	private let symbols = ["gearshape", "doc.text", "circle.lefthalf.filled", "command", "info.circle"]
 	private let list = NSTableView()
 	private let detail = NSView()
 	private let detailController = NSViewController()
@@ -387,6 +421,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 				EditorPreferencesViewController.make(preferencesWindow: window),
 				ThemePreferencesController.make(preferencesWindow: window)
 			].compactMap { $0 as? NSViewController }
+			pages.append(ShortcutsSettingsController(nibName: nil, bundle: nil))
 			pages.append(AboutSettingsController(nibName: nil, bundle: nil))
 			let navigation = SettingsNavigationModel()
 			selectModernPane = { navigation.select($0) }
@@ -436,6 +471,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 			EditorPreferencesViewController.make(preferencesWindow: window),
 			ThemePreferencesController.make(preferencesWindow: window)
 		].compactMap { $0 as? NSViewController }
+		pages.append(ShortcutsSettingsController(nibName: nil, bundle: nil))
 		pages.append(AboutSettingsController(nibName: nil, bundle: nil))
 		list.reloadData()
 		list.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)

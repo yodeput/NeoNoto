@@ -625,19 +625,31 @@ private final class FindReplaceStackView: NSStackView
 	override var isFlipped: Bool { true }
 }
 
+struct FindMatchItem: Equatable
+{
+	let lineNumber: Int
+	let preview: String
+	let range: NSRange
+}
+
 @MainActor
-final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegate
+final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate
 {
 	var editorProvider: (() -> EditorView?)?
 	var closeHandler: (() -> Void)?
+	var showsHeader: Bool = true
 	let findField = NSSearchField()
 	let replaceField = NSTextField()
-	let matchCase = NSButton(checkboxWithTitle: "Match Case", target: nil, action: nil)
-	let wholeWord = NSButton(checkboxWithTitle: "Whole Words", target: nil, action: nil)
-	let regex = NSButton(checkboxWithTitle: "Regular Expression", target: nil, action: nil)
-	let wrap = NSButton(checkboxWithTitle: "Wrap Around", target: nil, action: nil)
-	let selectionOnly = NSButton(checkboxWithTitle: "In Selection", target: nil, action: nil)
-	private let status = NSTextField(wrappingLabelWithString: "Enter text to find in this document.")
+	let matchCase = NSButton()
+	let wholeWord = NSButton()
+	let regex = NSButton()
+	let wrap = NSButton()
+	let selectionOnly = NSButton()
+	let resultsTableView = NSTableView()
+	private(set) var matchItems: [FindMatchItem] = []
+	private let resultsScrollView = NSScrollView()
+	private let navigationControl = NSSegmentedControl()
+	private let status = NSTextField(wrappingLabelWithString: "Enter text to find.")
 	private var actionButtons: [NSButton] = []
 	private weak var observedEditor: EditorView?
 	private var scope: NSRange?
@@ -654,15 +666,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 	override func loadView()
 	{
 		view = NSView()
-		let title = NSTextField(labelWithString: "Find and Replace")
-		title.font = .systemFont(ofSize: 13, weight: .semibold)
-		let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close Find and Replace") ?? NSImage(),
-							 target: self, action: #selector(closePanel(_:)))
-		close.bezelStyle = .inline
-		close.setAccessibilityLabel("Close Find and Replace")
-		let spacer = NSView()
-		let header = NSStackView(views: [title, spacer, close])
-		header.distribution = .fill
+
 		findField.placeholderString = "Find"
 		findField.setAccessibilityLabel("Find")
 		findField.delegate = self
@@ -670,62 +674,169 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		findField.action = #selector(findNext(_:))
 		findField.sendsSearchStringImmediately = true
 		findField.sendsWholeSearchString = true
-		replaceField.placeholderString = "Replace with"
+		findField.translatesAutoresizingMaskIntoConstraints = false
+
+		navigationControl.segmentCount = 2
+		navigationControl.trackingMode = .momentary
+		navigationControl.controlSize = .regular
+		for (index, symbol) in ["chevron.up", "chevron.down"].enumerated() {
+			let label = index == 0 ? "Previous Match" : "Next Match"
+			navigationControl.setImage(NSImage(systemSymbolName: symbol, accessibilityDescription: label), forSegment: index)
+			navigationControl.setToolTip(label, forSegment: index)
+			navigationControl.setWidth(24, forSegment: index)
+		}
+		navigationControl.target = self
+		navigationControl.action = #selector(navigateSegment(_:))
+		navigationControl.setContentHuggingPriority(.required, for: .horizontal)
+		navigationControl.translatesAutoresizingMaskIntoConstraints = false
+
+		let findRow = NSStackView(views: [findField, navigationControl])
+		findRow.orientation = .horizontal
+		findRow.alignment = .centerY
+		findRow.spacing = 6
+
+		configureOptionButton(matchCase, title: "Aa", symbol: nil, toolTip: "Match Case")
+		configureOptionButton(wholeWord, title: "W", symbol: "text.word.spacing", toolTip: "Whole Words")
+		configureOptionButton(regex, title: ".*", symbol: nil, toolTip: "Regular Expression (supports $1 capture groups)")
+		configureOptionButton(wrap, title: "Wrap", symbol: "repeat", toolTip: "Wrap Around")
+		configureOptionButton(selectionOnly, title: "Sel", symbol: "selection.pin.in.out", toolTip: "Search in Selection")
+		wrap.state = .on
+
+		let optionsRow = NSStackView(views: [matchCase, wholeWord, regex, wrap, selectionOnly, NSView()])
+		optionsRow.orientation = .horizontal
+		optionsRow.alignment = .centerY
+		optionsRow.spacing = 4
+
+		replaceField.placeholderString = "Replace"
+		replaceField.bezelStyle = .roundedBezel
 		replaceField.setAccessibilityLabel("Replace with")
 		replaceField.delegate = self
 		replaceField.isAutomaticTextCompletionEnabled = false
-		wrap.state = .on
-		for option in [matchCase, wholeWord, regex, wrap, selectionOnly] {
-			option.target = self
-			option.action = #selector(optionsChanged(_:))
-		}
-		regex.toolTip = "Use regular expressions. Replacement supports capture groups such as $1."
-		selectionOnly.toolTip = "Search within the current editor selection."
-		let navigation = NSStackView(views: [button("Previous", #selector(findPrevious(_:))), button("Next", #selector(findNext(_:)))])
-		navigation.distribution = .fillEqually
-		let replacements = NSStackView(views: [button("Replace", #selector(replace(_:))), button("Replace & Find", #selector(replaceAndFind(_:)))])
-		replacements.distribution = .fillEqually
+		replaceField.translatesAutoresizingMaskIntoConstraints = false
+
+		let replaceBtn = compactButton(title: "Replace", toolTip: "Replace Selected Match", action: #selector(replace(_:)))
+		let replaceAllBtn = compactButton(title: "All", toolTip: "Replace All Matches", action: #selector(replaceAll(_:)))
+		let replaceNextBtn = compactIconButton(symbol: "arrow.forward.to.line", toolTip: "Replace & Find", action: #selector(replaceAndFind(_:)))
+		let selectAllBtn = compactIconButton(symbol: "checklist", toolTip: "Select All Matches", action: #selector(selectAllMatches(_:)))
+		let replaceActionsRow = NSStackView(views: [replaceBtn, replaceAllBtn, NSView(), replaceNextBtn, selectAllBtn])
+		replaceActionsRow.orientation = .horizontal
+		replaceActionsRow.alignment = .centerY
+		replaceActionsRow.spacing = 6
+
+		let formStack = NSStackView(views: [findRow, optionsRow, replaceField, replaceActionsRow])
+		formStack.orientation = .vertical
+		formStack.alignment = .leading
+		formStack.spacing = 8
+		formStack.translatesAutoresizingMaskIntoConstraints = false
+
+		let separator = NSBox()
+		separator.boxType = .separator
+		separator.translatesAutoresizingMaskIntoConstraints = false
+
+		status.font = .systemFont(ofSize: 11)
 		status.textColor = .secondaryLabelColor
 		status.setAccessibilityLabel("Search Results")
-		let stack = FindReplaceStackView(views: [header, NSTextField(labelWithString: "Find"), findField,
-									  navigation, NSTextField(labelWithString: "Replace with"), replaceField,
-									  replacements, button("Replace All", #selector(replaceAll(_:))),
-									  matchCase, wholeWord, regex, wrap, selectionOnly,
-									  button("Select All Matches", #selector(selectAllMatches(_:))), status])
-		stack.orientation = .vertical
-		stack.alignment = .leading
-		stack.spacing = 10
-		stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-		stack.translatesAutoresizingMaskIntoConstraints = false
-		let scroll = NSScrollView()
-		scroll.drawsBackground = false
-		scroll.hasVerticalScroller = true
-		scroll.autohidesScrollers = true
-		scroll.documentView = stack
-		scroll.translatesAutoresizingMaskIntoConstraints = false
-		view.addSubview(scroll)
+		status.translatesAutoresizingMaskIntoConstraints = false
+
+		let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("findMatch"))
+		resultsTableView.addTableColumn(column)
+		resultsTableView.headerView = nil
+		resultsTableView.style = .inset
+		resultsTableView.rowHeight = 24
+		resultsTableView.intercellSpacing = NSSize(width: 0, height: 0)
+		resultsTableView.backgroundColor = .clear
+		resultsTableView.dataSource = self
+		resultsTableView.delegate = self
+		resultsTableView.target = self
+		resultsTableView.action = #selector(selectMatchRow(_:))
+		resultsTableView.setAccessibilityLabel("Find Matches")
+		resultsScrollView.documentView = resultsTableView
+		resultsScrollView.drawsBackground = false
+		resultsScrollView.contentView.drawsBackground = false
+		resultsScrollView.hasVerticalScroller = true
+		resultsScrollView.autohidesScrollers = true
+		resultsScrollView.borderType = .noBorder
+		resultsScrollView.isHidden = true
+		resultsScrollView.translatesAutoresizingMaskIntoConstraints = false
+
+		view.addSubview(formStack)
+		view.addSubview(separator)
+		view.addSubview(status)
+		view.addSubview(resultsScrollView)
+
 		NSLayoutConstraint.activate([
-			scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-			scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-			scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-			scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-			stack.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-			stack.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
-			stack.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-			stack.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
+			formStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+			formStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+			formStack.topAnchor.constraint(equalTo: showsHeader ? view.safeAreaLayoutGuide.topAnchor : view.topAnchor, constant: 12),
+			findRow.widthAnchor.constraint(equalTo: formStack.widthAnchor),
+			optionsRow.widthAnchor.constraint(equalTo: formStack.widthAnchor),
+			replaceField.widthAnchor.constraint(equalTo: formStack.widthAnchor),
+			replaceActionsRow.widthAnchor.constraint(equalTo: formStack.widthAnchor),
+			separator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			separator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			separator.topAnchor.constraint(equalTo: formStack.bottomAnchor, constant: 10),
+			status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+			status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+			status.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 8),
+			resultsScrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			resultsScrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			resultsScrollView.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 4),
+			resultsScrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 		])
-		for child in [header, findField, replaceField, navigation, replacements, status] {
-			child.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
-		}
 		updateEditor()
 	}
 
-	private func button(_ title: String, _ action: Selector) -> NSButton
+	private func configureOptionButton(_ button: NSButton, title: String, symbol: String?, toolTip: String)
+	{
+		button.setButtonType(.pushOnPushOff)
+		button.bezelStyle = .recessed
+		button.controlSize = .small
+		button.font = .systemFont(ofSize: 11, weight: .medium)
+		if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)?.withSymbolConfiguration(.init(pointSize: 11, weight: .medium)) {
+			button.image = image
+			button.imagePosition = .imageOnly
+		} else {
+			button.title = title
+		}
+		button.toolTip = toolTip
+		button.setAccessibilityLabel(toolTip)
+		button.target = self
+		button.action = #selector(optionsChanged(_:))
+		button.translatesAutoresizingMaskIntoConstraints = false
+		NSLayoutConstraint.activate([
+			button.heightAnchor.constraint(equalToConstant: 22),
+			button.widthAnchor.constraint(greaterThanOrEqualToConstant: 26),
+		])
+	}
+
+	private func compactButton(title: String, toolTip: String, action: Selector) -> NSButton
 	{
 		let button = NSButton(title: title, target: self, action: action)
 		button.bezelStyle = .rounded
+		button.controlSize = .small
+		button.toolTip = toolTip
+		button.setAccessibilityLabel(toolTip)
 		actionButtons.append(button)
 		return button
+	}
+
+	private func compactIconButton(symbol: String, toolTip: String, action: Selector) -> NSButton
+	{
+		let image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)?
+			.withSymbolConfiguration(.init(pointSize: 11, weight: .medium)) ?? NSImage()
+		let button = NSButton(image: image, target: self, action: action)
+		button.bezelStyle = .rounded
+		button.controlSize = .small
+		button.toolTip = toolTip
+		button.setAccessibilityLabel(toolTip)
+		actionButtons.append(button)
+		return button
+	}
+
+	@objc private func navigateSegment(_ sender: NSSegmentedControl)
+	{
+		if sender.selectedSegment == 0 { findPrevious(sender) }
+		else { findNext(sender) }
 	}
 
 	func focus(replace: Bool)
@@ -749,15 +860,19 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			selectionOnly.state = .off
 			if let editor = editor {
 				textObservation = NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: editor, queue: .main) { [weak self] _ in
-					guard let self = self, !self.isReplacing else { return }
-					// A text edit invalidates the captured selection scope.
-					self.scope = nil
-					self.selectionOnly.state = .off
-					self.lastMatch = nil
-					self.refresh()
+					Task { @MainActor [weak self] in
+						guard let self = self, !self.isReplacing else { return }
+						// A text edit invalidates the captured selection scope.
+						self.scope = nil
+						self.selectionOnly.state = .off
+						self.lastMatch = nil
+						self.refresh()
+					}
 				}
 				selectionObservation = NotificationCenter.default.addObserver(forName: NSTextView.didChangeSelectionNotification, object: editor, queue: .main) { [weak self] _ in
-					self?.refresh()
+					Task { @MainActor [weak self] in
+						self?.refresh()
+					}
 				}
 			}
 		}
@@ -782,31 +897,127 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		return (editor, snapshot, try search.matches(in: snapshot, range: range))
 	}
 
+	private func buildMatchItems(from matches: [NSTextCheckingResult], in snapshot: String) -> [FindMatchItem]
+	{
+		guard !matches.isEmpty else { return [] }
+		let ns = snapshot as NSString
+		let maxItems = 500
+		var items: [FindMatchItem] = []
+		items.reserveCapacity(min(matches.count, maxItems))
+		var currentLine = 1
+		var cursor = 0
+		for match in matches.prefix(maxItems) {
+			let loc = min(match.range.location, ns.length)
+			if loc > cursor {
+				let chunk = ns.substring(with: NSRange(location: cursor, length: loc - cursor))
+				currentLine += chunk.unicodeScalars.reduce(0) { $0 + ($1 == "\n" ? 1 : 0) }
+				cursor = loc
+			}
+			let lineRange = ns.lineRange(for: NSRange(location: loc, length: 0))
+			let rawLine = ns.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+			let preview = rawLine.count > 120 ? String(rawLine.prefix(120)) + "…" : rawLine
+			items.append(FindMatchItem(lineNumber: currentLine, preview: preview, range: match.range))
+		}
+		return items
+	}
+
+	private func updateMatchList(_ items: [FindMatchItem], selectedRange: NSRange?)
+	{
+		matchItems = items
+		resultsTableView.reloadData()
+		let visible = !items.isEmpty && !findField.stringValue.isEmpty
+		resultsScrollView.isHidden = !visible
+		if visible, let selectedRange, let row = items.firstIndex(where: { $0.range == selectedRange }) {
+			resultsTableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+		} else {
+			resultsTableView.deselectAll(nil)
+		}
+	}
+
 	private func refresh()
 	{
 		do {
-			guard let (editor, _, matches) = try results() else {
-				status.stringValue = "Open a document to find and replace text."
+			guard let (editor, snapshot, matches) = try results() else {
+				status.stringValue = "Open a document to find and replace."
+				navigationControl.isEnabled = false
 				actionButtons.forEach { $0.isEnabled = false }
+				updateMatchList([], selectedRange: nil)
 				return
 			}
 			editor.highlightedSearchRanges = findField.stringValue.isEmpty ? [] : matches.map { $0.range }
 			let hasMatches = !matches.isEmpty
+			navigationControl.isEnabled = hasMatches
 			for button in actionButtons {
-				button.isEnabled = hasMatches && (!button.title.hasPrefix("Replace") || editor.isEditable)
+				let isReplaceAction = button.action == #selector(replace(_:))
+					|| button.action == #selector(replaceAndFind(_:))
+					|| button.action == #selector(replaceAll(_:))
+				button.isEnabled = hasMatches && (!isReplaceAction || editor.isEditable)
 				if button.action == #selector(replace(_:)) {
 					button.isEnabled = editor.isEditable && matches.contains { $0.range == editor.selectedRange() }
 				}
 			}
-			if findField.stringValue.isEmpty { status.stringValue = "Enter text to find in this document." }
-			else if let index = matches.firstIndex(where: { $0.range == editor.selectedRange() }) {
+			if findField.stringValue.isEmpty {
+				status.stringValue = "Enter text to find."
+				updateMatchList([], selectedRange: nil)
+			} else if let index = matches.firstIndex(where: { $0.range == editor.selectedRange() }) {
 				status.stringValue = "Match \(index + 1) of \(matches.count)"
-			} else { status.stringValue = matches.isEmpty ? "No matches." : "\(matches.count) matches" }
+				updateMatchList(buildMatchItems(from: matches, in: snapshot), selectedRange: editor.selectedRange())
+			} else {
+				status.stringValue = matches.isEmpty ? "No matches." : "\(matches.count) matches"
+				updateMatchList(buildMatchItems(from: matches, in: snapshot), selectedRange: nil)
+			}
 		} catch {
 			editorProvider?()?.highlightedSearchRanges = []
 			status.stringValue = "Invalid regular expression: \(error.localizedDescription)"
+			navigationControl.isEnabled = false
 			actionButtons.forEach { $0.isEnabled = false }
+			updateMatchList([], selectedRange: nil)
 		}
+	}
+
+	func numberOfRows(in tableView: NSTableView) -> Int { matchItems.count }
+
+	func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView?
+	{
+		guard matchItems.indices.contains(row) else { return nil }
+		let item = matchItems[row]
+		let cell = NSTableCellView()
+		let lineLabel = NSTextField(labelWithString: "\(item.lineNumber)")
+		lineLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+		lineLabel.textColor = .tertiaryLabelColor
+		lineLabel.alignment = .right
+		lineLabel.translatesAutoresizingMaskIntoConstraints = false
+		let previewLabel = NSTextField(labelWithString: item.preview)
+		previewLabel.font = .systemFont(ofSize: 11)
+		previewLabel.lineBreakMode = .byTruncatingTail
+		previewLabel.textColor = .labelColor
+		previewLabel.translatesAutoresizingMaskIntoConstraints = false
+		cell.textField = previewLabel
+		cell.addSubview(lineLabel)
+		cell.addSubview(previewLabel)
+		NSLayoutConstraint.activate([
+			lineLabel.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+			lineLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			lineLabel.widthAnchor.constraint(equalToConstant: 32),
+			previewLabel.leadingAnchor.constraint(equalTo: lineLabel.trailingAnchor, constant: 6),
+			previewLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+			previewLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+		])
+		return cell
+	}
+
+	@objc func selectMatchRow(_ sender: Any?)
+	{
+		let row = resultsTableView.selectedRow
+		guard matchItems.indices.contains(row), let editor = editorProvider?() else { return }
+		let item = matchItems[row]
+		let length = (editor.string as NSString).length
+		guard NSMaxRange(item.range) <= length else { return }
+		lastMatch = item.range
+		editor.setSelectedRange(item.range)
+		editor.scrollRangeToVisible(item.range)
+		editor.showFindIndicator(for: item.range)
+		refresh()
 	}
 
 	func controlTextDidChange(_ notification: Notification)
@@ -948,5 +1159,751 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			return true
 		}
 		return false
+	}
+}
+
+struct OutlineItem: Equatable
+{
+	enum Kind: Equatable {
+		case heading, type, function, key, marker
+	}
+	let title: String
+	let kind: Kind
+	let level: Int
+	let lineNumber: Int
+	let range: NSRange
+}
+
+enum DocumentOutlineScanner
+{
+	private static let markdownHeadingRegex = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$"#)
+	private static let jsonKeyRegex = try! NSRegularExpression(pattern: #"^([ \t]*)"([^"]+)"\s*:"#)
+	private static let sectionRegex = try! NSRegularExpression(pattern: #"^\s*\[([^\]]+)\]\s*$"#)
+	private static let yamlKeyRegex = try! NSRegularExpression(pattern: #"^([A-Za-z0-9_.\-]+)\s*:"#)
+	private static let typeRegex = try! NSRegularExpression(pattern: #"^\s*(?:(?:public|private|fileprivate|internal|open|final|abstract|export|default|declare|static|async|sealed|data|case|pub(?:\([^)]*\))?)\s+)*(?:class|struct|enum|protocol|interface|trait|extension|actor|object|namespace|module|type|@interface|@implementation)\s+([A-Za-z_][A-Za-z0-9_.]*)"#)
+	private static let funcRegex = try! NSRegularExpression(pattern: #"^\s*(?:(?:public|private|fileprivate|internal|open|final|override|static|class|mutating|nonmutating|async|export|default|pub(?:\([^)]*\))?|local|suspend|inline)\s+)*(?:func|function|def|fn|sub)\s+([A-Za-z_][A-Za-z0-9_]*)"#)
+	private static let markerRegex = try! NSRegularExpression(pattern: #"(?:MARK|TODO|FIXME)\s*:\s*(.+)$"#)
+
+	static func scan(text: String, language: EditorLanguage) -> [OutlineItem]
+	{
+		guard !text.isEmpty, text.utf16.count <= SyntaxHighlighter.maximumUTF16Length else { return [] }
+		let ns = text as NSString
+		var items: [OutlineItem] = []
+		var location = 0
+		var lineNumber = 1
+		var inCodeFence = false
+
+		while location < ns.length {
+			let lineRange = ns.lineRange(for: NSRange(location: location, length: 0))
+			var contentLength = lineRange.length
+			while contentLength > 0 {
+				let ch = ns.character(at: lineRange.location + contentLength - 1)
+				if ch == 10 || ch == 13 { contentLength -= 1 } else { break }
+			}
+			let contentRange = NSRange(location: lineRange.location, length: contentLength)
+			let line = ns.substring(with: contentRange)
+			let fullLineRange = NSRange(location: 0, length: (line as NSString).length)
+
+			if language == .markdown {
+				let trimmed = line.trimmingCharacters(in: .whitespaces)
+				if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+					inCodeFence.toggle()
+				} else if !inCodeFence, let match = markdownHeadingRegex.firstMatch(in: line, range: fullLineRange) {
+					let hashes = (line as NSString).substring(with: match.range(at: 1))
+					let title = (line as NSString).substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces)
+					if !title.isEmpty {
+						items.append(OutlineItem(title: title, kind: .heading, level: min(3, max(0, hashes.count - 1)), lineNumber: lineNumber, range: contentRange))
+					}
+				}
+			} else if language == .json {
+				if let match = jsonKeyRegex.firstMatch(in: line, range: fullLineRange) {
+					let indent = (line as NSString).substring(with: match.range(at: 1))
+					let spaces = indent.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) }
+					if spaces <= 4 {
+						let key = (line as NSString).substring(with: match.range(at: 2))
+						items.append(OutlineItem(title: key, kind: .key, level: spaces <= 2 ? 0 : 1, lineNumber: lineNumber, range: contentRange))
+					}
+				}
+			} else if language == .yaml || language == .toml || language == .ini {
+				if let match = sectionRegex.firstMatch(in: line, range: fullLineRange) {
+					let section = (line as NSString).substring(with: match.range(at: 1))
+					items.append(OutlineItem(title: section, kind: .heading, level: 0, lineNumber: lineNumber, range: contentRange))
+				} else if language == .yaml, let match = yamlKeyRegex.firstMatch(in: line, range: fullLineRange) {
+					let key = (line as NSString).substring(with: match.range(at: 1))
+					items.append(OutlineItem(title: key, kind: .key, level: 0, lineNumber: lineNumber, range: contentRange))
+				}
+			} else if language != .plainText {
+				if let match = typeRegex.firstMatch(in: line, range: fullLineRange) {
+					let name = (line as NSString).substring(with: match.range(at: 1))
+					items.append(OutlineItem(title: name, kind: .type, level: 0, lineNumber: lineNumber, range: contentRange))
+				} else if let match = funcRegex.firstMatch(in: line, range: fullLineRange) {
+					let name = (line as NSString).substring(with: match.range(at: 1))
+					let leadingWhitespace = line.prefix { $0 == " " || $0 == "\t" }.count
+					items.append(OutlineItem(title: name + "()", kind: .function, level: leadingWhitespace > 0 ? 1 : 0, lineNumber: lineNumber, range: contentRange))
+				}
+			}
+
+			if let markerMatch = markerRegex.firstMatch(in: line, range: fullLineRange) {
+				let markerText = (line as NSString).substring(with: markerMatch.range(at: 0)).trimmingCharacters(in: .whitespaces)
+				items.append(OutlineItem(title: markerText, kind: .marker, level: 0, lineNumber: lineNumber, range: contentRange))
+			}
+
+			location = NSMaxRange(lineRange)
+			lineNumber += 1
+		}
+		return items
+	}
+}
+
+@MainActor
+final class OutlineSidebarController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate
+{
+	var documentProvider: (() -> Document?)?
+	var editorProvider: (() -> EditorView?)?
+	let filterField = NSSearchField()
+	let tableView = NSTableView()
+	private(set) var allItems: [OutlineItem] = []
+	private(set) var filteredItems: [OutlineItem] = []
+	private let scrollView = NSScrollView()
+	private let emptyLabel = NSTextField(wrappingLabelWithString: "No headings or symbols found.")
+	private weak var observedEditor: EditorView?
+	private var textObservation: NSObjectProtocol?
+	private var refreshTask: Task<Void, Never>?
+
+	override func loadView()
+	{
+		view = NSView()
+		filterField.placeholderString = "Filter outline…"
+		filterField.setAccessibilityLabel("Filter Outline")
+		filterField.sendsSearchStringImmediately = true
+		filterField.delegate = self
+		filterField.target = self
+		filterField.action = #selector(filterChanged(_:))
+		filterField.translatesAutoresizingMaskIntoConstraints = false
+
+		let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("outlineItem"))
+		tableView.addTableColumn(column)
+		tableView.headerView = nil
+		tableView.style = .inset
+		tableView.rowHeight = 24
+		tableView.intercellSpacing = NSSize(width: 0, height: 0)
+		tableView.backgroundColor = .clear
+		tableView.dataSource = self
+		tableView.delegate = self
+		tableView.target = self
+		tableView.action = #selector(jumpToSelectedItem(_:))
+		tableView.setAccessibilityLabel("Document Outline")
+
+		scrollView.documentView = tableView
+		scrollView.drawsBackground = false
+		scrollView.contentView.drawsBackground = false
+		scrollView.hasVerticalScroller = true
+		scrollView.autohidesScrollers = true
+		scrollView.borderType = .noBorder
+		scrollView.translatesAutoresizingMaskIntoConstraints = false
+
+		emptyLabel.textColor = .secondaryLabelColor
+		emptyLabel.alignment = .center
+		emptyLabel.font = .systemFont(ofSize: 12)
+		emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+
+		view.addSubview(filterField)
+		view.addSubview(scrollView)
+		view.addSubview(emptyLabel)
+
+		NSLayoutConstraint.activate([
+			filterField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+			filterField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+			filterField.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
+			scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			scrollView.topAnchor.constraint(equalTo: filterField.bottomAnchor, constant: 8),
+			scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+			emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
+			emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
+			emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
+			emptyLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
+		])
+		updateEditor()
+	}
+
+	deinit
+	{
+		refreshTask?.cancel()
+		if let observer = textObservation { NotificationCenter.default.removeObserver(observer) }
+	}
+
+	func updateEditor()
+	{
+		guard isViewLoaded else { return }
+		let editor = editorProvider?()
+		if observedEditor !== editor {
+			if let observer = textObservation { NotificationCenter.default.removeObserver(observer) }
+			observedEditor = editor
+			if let editor {
+				textObservation = NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: editor, queue: .main) { [weak self] _ in
+					Task { @MainActor [weak self] in
+						self?.scheduleRefresh()
+					}
+				}
+			}
+		}
+		refreshNow()
+	}
+
+	private func scheduleRefresh()
+	{
+		refreshTask?.cancel()
+		refreshTask = Task { @MainActor [weak self] in
+			try? await Task.sleep(nanoseconds: 180_000_000)
+			guard !Task.isCancelled else { return }
+			self?.refreshNow()
+		}
+	}
+
+	func refreshNow()
+	{
+		guard isViewLoaded else { return }
+		guard let editor = editorProvider?() else {
+			allItems = []
+			filteredItems = []
+			tableView.reloadData()
+			emptyLabel.stringValue = "Open a document to view its outline."
+			emptyLabel.isHidden = false
+			return
+		}
+		let language = EditorLanguage.detect(url: documentProvider?()?.fileURL)
+		allItems = DocumentOutlineScanner.scan(text: editor.string, language: language)
+		applyFilter()
+	}
+
+	private func applyFilter()
+	{
+		let query = filterField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+		filteredItems = query.isEmpty ? allItems : allItems.filter { $0.title.localizedStandardContains(query) }
+		tableView.reloadData()
+		if filteredItems.isEmpty {
+			emptyLabel.stringValue = allItems.isEmpty ? "No headings or symbols found." : "No matching outline items."
+			emptyLabel.isHidden = false
+		} else {
+			emptyLabel.isHidden = true
+		}
+	}
+
+	@objc func filterChanged(_ sender: Any?) { applyFilter() }
+	func controlTextDidChange(_ notification: Notification) { applyFilter() }
+
+	func numberOfRows(in tableView: NSTableView) -> Int { filteredItems.count }
+
+	func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView?
+	{
+		guard filteredItems.indices.contains(row) else { return nil }
+		let item = filteredItems[row]
+		let cell = NSTableCellView()
+		let iconName: String
+		let iconTint: NSColor
+		switch item.kind {
+		case .heading: iconName = "number"; iconTint = .systemBlue
+		case .type: iconName = "cube"; iconTint = .systemPurple
+		case .function: iconName = "function"; iconTint = .systemTeal
+		case .key: iconName = "key"; iconTint = .systemOrange
+		case .marker: iconName = "bookmark"; iconTint = .systemYellow
+		}
+		let icon = NSImageView()
+		icon.image = NSImage(systemSymbolName: iconName, accessibilityDescription: nil)?
+			.withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+		icon.contentTintColor = iconTint
+		icon.translatesAutoresizingMaskIntoConstraints = false
+
+		let title = NSTextField(labelWithString: item.title)
+		title.font = .systemFont(ofSize: 12, weight: item.kind == .heading && item.level == 0 ? .medium : .regular)
+		title.lineBreakMode = .byTruncatingTail
+		title.translatesAutoresizingMaskIntoConstraints = false
+
+		let lineLabel = NSTextField(labelWithString: "L\(item.lineNumber)")
+		lineLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+		lineLabel.textColor = .tertiaryLabelColor
+		lineLabel.alignment = .right
+		lineLabel.setContentHuggingPriority(.required, for: .horizontal)
+		lineLabel.translatesAutoresizingMaskIntoConstraints = false
+
+		cell.imageView = icon
+		cell.textField = title
+		cell.addSubview(icon)
+		cell.addSubview(title)
+		cell.addSubview(lineLabel)
+
+		let indent = CGFloat(item.level) * 12 + 4
+		NSLayoutConstraint.activate([
+			icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: indent),
+			icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			icon.widthAnchor.constraint(equalToConstant: 14),
+			icon.heightAnchor.constraint(equalToConstant: 14),
+			title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+			title.trailingAnchor.constraint(lessThanOrEqualTo: lineLabel.leadingAnchor, constant: -6),
+			title.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			lineLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+			lineLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+		])
+		return cell
+	}
+
+	@objc func jumpToSelectedItem(_ sender: Any?)
+	{
+		let row = tableView.selectedRow
+		guard filteredItems.indices.contains(row), let editor = editorProvider?() else { return }
+		let item = filteredItems[row]
+		let length = (editor.string as NSString).length
+		guard NSMaxRange(item.range) <= length else { return }
+		editor.setSelectedRange(item.range)
+		editor.scrollRangeToVisible(item.range)
+		editor.showFindIndicator(for: item.range)
+		view.window?.makeFirstResponder(editor)
+	}
+}
+
+@MainActor
+final class DocumentInfoSidebarController: NSViewController
+{
+	var documentProvider: (() -> Document?)?
+	var editorProvider: (() -> EditorView?)?
+
+	let nameValue = NSTextField(labelWithString: "No Document")
+	let pathValue = NSTextField(wrappingLabelWithString: "—")
+	let sizeValue = NSTextField(labelWithString: "—")
+	let modifiedValue = NSTextField(labelWithString: "—")
+	let linesValue = NSTextField(labelWithString: "0")
+	let wordsValue = NSTextField(labelWithString: "0")
+	let charsValue = NSTextField(labelWithString: "0")
+	let selectionValue = NSTextField(labelWithString: "—")
+	let languageValue = NSTextField(labelWithString: "Plain Text")
+	let encodingValue = NSTextField(labelWithString: "—")
+
+	let revealButton = NSButton(title: "Reveal in Finder", target: nil, action: nil)
+	let copyPathButton = NSButton(title: "Copy Path", target: nil, action: nil)
+	let wrapCheckbox = NSButton(checkboxWithTitle: "Word Wrap", target: nil, action: nil)
+	let lineNumbersCheckbox = NSButton(checkboxWithTitle: "Line Numbers", target: nil, action: nil)
+	let invisiblesCheckbox = NSButton(checkboxWithTitle: "Show Invisibles", target: nil, action: nil)
+	let minimapCheckbox = NSButton(checkboxWithTitle: "Show Minimap", target: nil, action: nil)
+	let spacesCheckbox = NSButton(checkboxWithTitle: "Indent with Spaces", target: nil, action: nil)
+	let tabWidthPopup = NSPopUpButton()
+
+	private weak var observedEditor: EditorView?
+	private var textObservation: NSObjectProtocol?
+	private var selectionObservation: NSObjectProtocol?
+	private var prefObservations: [NSKeyValueObservation] = []
+
+	override func loadView()
+	{
+		view = NSView()
+		nameValue.font = .systemFont(ofSize: 13, weight: .semibold)
+		nameValue.lineBreakMode = .byTruncatingMiddle
+		pathValue.font = .systemFont(ofSize: 11)
+		pathValue.textColor = .secondaryLabelColor
+		pathValue.isSelectable = true
+
+		revealButton.bezelStyle = .rounded
+		revealButton.controlSize = .small
+		revealButton.target = self
+		revealButton.action = #selector(revealInFinder(_:))
+		copyPathButton.bezelStyle = .rounded
+		copyPathButton.controlSize = .small
+		copyPathButton.target = self
+		copyPathButton.action = #selector(copyPath(_:))
+		let pathActions = NSStackView(views: [revealButton, copyPathButton])
+		pathActions.spacing = 6
+
+		wrapCheckbox.target = self
+		wrapCheckbox.action = #selector(toggleWrap(_:))
+		lineNumbersCheckbox.target = self
+		lineNumbersCheckbox.action = #selector(toggleLineNumbers(_:))
+		invisiblesCheckbox.target = self
+		invisiblesCheckbox.action = #selector(toggleInvisibles(_:))
+		minimapCheckbox.target = self
+		minimapCheckbox.action = #selector(toggleMinimap(_:))
+		spacesCheckbox.target = self
+		spacesCheckbox.action = #selector(toggleSpaces(_:))
+
+		tabWidthPopup.controlSize = .small
+		for size in [2, 4, 8] {
+			tabWidthPopup.addItem(withTitle: "\(size) spaces")
+			tabWidthPopup.lastItem?.tag = size
+		}
+		tabWidthPopup.target = self
+		tabWidthPopup.action = #selector(tabWidthChanged(_:))
+
+		let stack = FindReplaceStackView(views: [
+			sectionHeader("DOCUMENT"),
+			nameValue,
+			pathValue,
+			pathActions,
+			infoRow("Size", sizeValue),
+			infoRow("Modified", modifiedValue),
+			divider(),
+			sectionHeader("STATISTICS"),
+			infoRow("Lines", linesValue),
+			infoRow("Words", wordsValue),
+			infoRow("Characters", charsValue),
+			infoRow("Selection", selectionValue),
+			divider(),
+			sectionHeader("FORMAT"),
+			infoRow("Language", languageValue),
+			infoRow("Encoding", encodingValue),
+			divider(),
+			sectionHeader("EDITOR"),
+			wrapCheckbox,
+			lineNumbersCheckbox,
+			invisiblesCheckbox,
+			minimapCheckbox,
+			spacesCheckbox,
+			infoRow("Tab Width", tabWidthPopup),
+		])
+		stack.orientation = .vertical
+		stack.alignment = .leading
+		stack.spacing = 8
+		stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 16, right: 16)
+		stack.translatesAutoresizingMaskIntoConstraints = false
+
+		let scroll = NSScrollView()
+		scroll.drawsBackground = false
+		scroll.contentView.drawsBackground = false
+		scroll.hasVerticalScroller = true
+		scroll.autohidesScrollers = true
+		scroll.borderType = .noBorder
+		scroll.documentView = stack
+		scroll.translatesAutoresizingMaskIntoConstraints = false
+		view.addSubview(scroll)
+
+		NSLayoutConstraint.activate([
+			scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			scroll.topAnchor.constraint(equalTo: view.topAnchor),
+			scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+			stack.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+			stack.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+			stack.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+			stack.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+		])
+		for child in stack.arrangedSubviews {
+			if child is NSBox || child === pathValue || child === nameValue || child is NSStackView {
+				child.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
+			}
+		}
+
+		let prefs = Preferences.instance
+		prefObservations = [
+			prefs.observe(\.wrapsLines, options: [.new]) { [weak self] _, _ in Task { @MainActor in self?.syncPreferences() } },
+			prefs.observe(\.autoshowLineNumbers, options: [.new]) { [weak self] _, _ in Task { @MainActor in self?.syncPreferences() } },
+			prefs.observe(\.showsInvisibles, options: [.new]) { [weak self] _, _ in Task { @MainActor in self?.syncPreferences() } },
+			prefs.observe(\.showsMinimap, options: [.new]) { [weak self] _, _ in Task { @MainActor in self?.syncPreferences() } },
+			prefs.observe(\.useSpacesForTabs, options: [.new]) { [weak self] _, _ in Task { @MainActor in self?.syncPreferences() } },
+			prefs.observe(\.tabSize, options: [.new]) { [weak self] _, _ in Task { @MainActor in self?.syncPreferences() } },
+		]
+		updateDocument()
+	}
+
+	deinit
+	{
+		if let observer = textObservation { NotificationCenter.default.removeObserver(observer) }
+		if let observer = selectionObservation { NotificationCenter.default.removeObserver(observer) }
+	}
+
+	private func sectionHeader(_ text: String) -> NSTextField
+	{
+		let label = NSTextField(labelWithString: text)
+		label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+		label.textColor = .secondaryLabelColor
+		return label
+	}
+
+	private func divider() -> NSBox
+	{
+		let box = NSBox()
+		box.boxType = .separator
+		return box
+	}
+
+	private func infoRow(_ title: String, _ valueView: NSView) -> NSStackView
+	{
+		let label = NSTextField(labelWithString: title)
+		label.font = .systemFont(ofSize: 12)
+		label.textColor = .secondaryLabelColor
+		label.setContentHuggingPriority(.required, for: .horizontal)
+		if let field = valueView as? NSTextField {
+			field.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+			field.alignment = .right
+			field.lineBreakMode = .byTruncatingMiddle
+		}
+		let row = NSStackView(views: [label, NSView(), valueView])
+		row.orientation = .horizontal
+		row.alignment = .centerY
+		return row
+	}
+
+	func updateDocument()
+	{
+		guard isViewLoaded else { return }
+		let editor = editorProvider?()
+		if observedEditor !== editor {
+			if let observer = textObservation { NotificationCenter.default.removeObserver(observer) }
+			if let observer = selectionObservation { NotificationCenter.default.removeObserver(observer) }
+			observedEditor = editor
+			if let editor {
+				textObservation = NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: editor, queue: .main) { [weak self] _ in
+					Task { @MainActor [weak self] in self?.refreshStats() }
+				}
+				selectionObservation = NotificationCenter.default.addObserver(forName: NSTextView.didChangeSelectionNotification, object: editor, queue: .main) { [weak self] _ in
+					Task { @MainActor [weak self] in self?.refreshStats() }
+				}
+			}
+		}
+
+		let document = documentProvider?()
+		nameValue.stringValue = document?.displayName ?? "No Document"
+		if let url = document?.fileURL {
+			pathValue.stringValue = url.path
+			revealButton.isEnabled = true
+			copyPathButton.isEnabled = true
+			if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) {
+				if let size = attrs[.size] as? NSNumber {
+					sizeValue.stringValue = ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file)
+				} else {
+					sizeValue.stringValue = "—"
+				}
+				if let date = attrs[.modificationDate] as? Date {
+					let formatter = DateFormatter()
+					formatter.dateStyle = .medium
+					formatter.timeStyle = .short
+					modifiedValue.stringValue = formatter.string(from: date)
+				} else {
+					modifiedValue.stringValue = "—"
+				}
+			} else {
+				sizeValue.stringValue = "—"
+				modifiedValue.stringValue = "—"
+			}
+		} else {
+			pathValue.stringValue = document == nil ? "Open or create a document." : "Unsaved Draft"
+			revealButton.isEnabled = false
+			copyPathButton.isEnabled = false
+			sizeValue.stringValue = "—"
+			modifiedValue.stringValue = "—"
+		}
+		languageValue.stringValue = EditorLanguage.detect(url: document?.fileURL).rawValue
+		encodingValue.stringValue = document?.encoding.description ?? "—"
+		refreshStats()
+		syncPreferences()
+	}
+
+	func refreshStats()
+	{
+		guard isViewLoaded else { return }
+		guard let editor = editorProvider?() else {
+			linesValue.stringValue = "0"
+			wordsValue.stringValue = "0"
+			charsValue.stringValue = "0"
+			selectionValue.stringValue = "—"
+			return
+		}
+		let text = editor.string
+		let lines = text.isEmpty ? 0 : text.reduce(1) { $0 + ($1 == "\n" ? 1 : 0) }
+		let words = text.split { $0.isWhitespace || $0.isNewline }.count
+		let chars = text.count
+		linesValue.stringValue = "\(lines)"
+		wordsValue.stringValue = "\(words)"
+		charsValue.stringValue = "\(chars)"
+		let selected = editor.selectedRange()
+		if selected.length > 0 {
+			let selectedString = (text as NSString).substring(with: selected)
+			let selectedLines = selectedString.reduce(1) { $0 + ($1 == "\n" ? 1 : 0) }
+			selectionValue.stringValue = selectedLines > 1 ? "\(selected.length) chars (\(selectedLines) lines)" : "\(selected.length) chars"
+		} else {
+			selectionValue.stringValue = "None"
+		}
+	}
+
+	private func syncPreferences()
+	{
+		let prefs = Preferences.instance
+		wrapCheckbox.state = prefs.wrapsLines ? .on : .off
+		lineNumbersCheckbox.state = (editorProvider?()?.lineNumbersVisible ?? prefs.autoshowLineNumbers) ? .on : .off
+		invisiblesCheckbox.state = prefs.showsInvisibles ? .on : .off
+		minimapCheckbox.state = prefs.showsMinimap ? .on : .off
+		spacesCheckbox.state = prefs.useSpacesForTabs ? .on : .off
+		let tabSize = Int(prefs.tabSize)
+		if !tabWidthPopup.selectItem(withTag: tabSize) {
+			tabWidthPopup.selectItem(withTag: 4)
+		}
+	}
+
+	@objc private func revealInFinder(_ sender: Any?)
+	{
+		guard let url = documentProvider?()?.fileURL else { return }
+		NSWorkspace.shared.activateFileViewerSelecting([url])
+	}
+
+	@objc private func copyPath(_ sender: Any?)
+	{
+		guard let path = documentProvider?()?.fileURL?.path else { return }
+		NSPasteboard.general.clearContents()
+		NSPasteboard.general.setString(path, forType: .string)
+	}
+
+	@objc private func toggleWrap(_ sender: NSButton) { Preferences.instance.wrapsLines = sender.state == .on }
+	@objc private func toggleLineNumbers(_ sender: NSButton)
+	{
+		if let controller = documentProvider?()?.editorController {
+			controller.toggleLineNumbers(sender)
+		} else {
+			Preferences.instance.autoshowLineNumbers = sender.state == .on
+		}
+	}
+	@objc private func toggleInvisibles(_ sender: NSButton) { Preferences.instance.showsInvisibles = sender.state == .on }
+	@objc private func toggleMinimap(_ sender: NSButton) { Preferences.instance.showsMinimap = sender.state == .on }
+	@objc private func toggleSpaces(_ sender: NSButton) { Preferences.instance.useSpacesForTabs = sender.state == .on }
+	@objc private func tabWidthChanged(_ sender: NSPopUpButton)
+	{
+		let tag = sender.selectedTag()
+		if tag > 0 { Preferences.instance.tabSize = UInt(tag) }
+	}
+}
+
+@MainActor
+final class RightInspectorController: NSViewController
+{
+	enum Tab: Int, CaseIterable
+	{
+		case info = 0
+		case outline = 1
+		case find = 2
+	}
+
+	let findController = FindReplaceSidebarController()
+	let outlineController = OutlineSidebarController()
+	let infoController = DocumentInfoSidebarController()
+	let tabControl = NSSegmentedControl()
+	private(set) var selectedTab: Tab = .info
+	var documentProvider: (() -> Document?)? {
+		didSet {
+			outlineController.documentProvider = documentProvider
+			infoController.documentProvider = documentProvider
+		}
+	}
+	var editorProvider: (() -> EditorView?)? {
+		didSet {
+			findController.editorProvider = editorProvider
+			outlineController.editorProvider = editorProvider
+			infoController.editorProvider = editorProvider
+		}
+	}
+	var closeHandler: (() -> Void)? {
+		didSet {
+			findController.closeHandler = closeHandler
+		}
+	}
+
+	private let headerBar = NSView()
+	private let separator = NSBox()
+	private let contentContainer = NSView()
+	private var activeChild: NSViewController?
+
+	override func loadView()
+	{
+		view = NSView()
+		findController.showsHeader = false
+
+		headerBar.translatesAutoresizingMaskIntoConstraints = false
+		tabControl.segmentCount = Tab.allCases.count
+		tabControl.trackingMode = .selectOne
+		tabControl.segmentStyle = .automatic
+		let icons: [(Tab, String, String)] = [
+			(.info, "info.circle", "Document Info"),
+			(.outline, "list.bullet.indent", "Document Outline"),
+			(.find, "magnifyingglass", "Find and Replace"),
+		]
+		for (tab, symbol, label) in icons {
+			tabControl.setImage(NSImage(systemSymbolName: symbol, accessibilityDescription: label), forSegment: tab.rawValue)
+			tabControl.setToolTip(label, forSegment: tab.rawValue)
+			tabControl.setWidth(36, forSegment: tab.rawValue)
+		}
+		tabControl.selectedSegment = selectedTab.rawValue
+		tabControl.target = self
+		tabControl.action = #selector(tabChanged(_:))
+		tabControl.translatesAutoresizingMaskIntoConstraints = false
+
+		headerBar.addSubview(tabControl)
+
+		separator.boxType = .separator
+		separator.translatesAutoresizingMaskIntoConstraints = false
+
+		contentContainer.translatesAutoresizingMaskIntoConstraints = false
+
+		view.addSubview(headerBar)
+		view.addSubview(separator)
+		view.addSubview(contentContainer)
+
+		NSLayoutConstraint.activate([
+			headerBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			headerBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			headerBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+			headerBar.heightAnchor.constraint(equalToConstant: 36),
+			tabControl.centerXAnchor.constraint(equalTo: headerBar.centerXAnchor),
+			tabControl.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+			separator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			separator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			separator.topAnchor.constraint(equalTo: headerBar.bottomAnchor),
+			contentContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			contentContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			contentContainer.topAnchor.constraint(equalTo: separator.bottomAnchor),
+			contentContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+		])
+
+		showChild(for: selectedTab)
+	}
+
+	func selectTab(_ tab: Tab)
+	{
+		_ = view
+		selectedTab = tab
+		tabControl.selectedSegment = tab.rawValue
+		showChild(for: tab)
+		updateContext()
+	}
+
+	func updateContext()
+	{
+		findController.updateEditor()
+		outlineController.updateEditor()
+		infoController.updateDocument()
+	}
+
+	private func showChild(for tab: Tab)
+	{
+		let next: NSViewController
+		switch tab {
+		case .info: next = infoController
+		case .outline: next = outlineController
+		case .find: next = findController
+		}
+		guard activeChild !== next else { return }
+		activeChild?.view.removeFromSuperview()
+		activeChild?.removeFromParent()
+		activeChild = next
+		addChild(next)
+		let childView = next.view
+		childView.translatesAutoresizingMaskIntoConstraints = false
+		contentContainer.addSubview(childView)
+		NSLayoutConstraint.activate([
+			childView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+			childView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+			childView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+			childView.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
+		])
+	}
+
+	@objc private func tabChanged(_ sender: NSSegmentedControl)
+	{
+		guard let tab = Tab(rawValue: sender.selectedSegment) else { return }
+		selectTab(tab)
 	}
 }

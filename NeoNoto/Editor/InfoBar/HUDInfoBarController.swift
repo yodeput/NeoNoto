@@ -29,6 +29,9 @@ class HUDInfoBarController: NSViewController, InfoBar
 	@IBOutlet private var labelEncoding: NSTextField!
 
 	private(set) var contentContainerView: NSView?
+	private var materialSurfaceView: NSView?
+	private var fallbackTintView: NSView?
+	private var themeObservation: NSKeyValueObservation?
 
 	var animatedViews: [NSView]
 	{
@@ -45,10 +48,27 @@ class HUDInfoBarController: NSViewController, InfoBar
 
 		configureLabels()
 		installMaterialContainer(around: contentContainer)
+		applyThemeTint(Preferences.instance.editorTheme)
+		themeObservation = Preferences.instance.observe(\.editorThemeName, options: [.new]) { [weak self] _, _ in
+			DispatchQueue.main.async {
+				self?.applyThemeTint(Preferences.instance.editorTheme)
+			}
+		}
 
 		labelCharacters.menu = makeCopyContextMenuForView(labelCharacters)
 		labelWords.menu = makeCopyContextMenuForView(labelWords)
 		labelLines.menu = makeCopyContextMenuForView(labelLines)
+	}
+
+	func applyThemeTint(_ theme: EditorTheme)
+	{
+		let isDark = theme.editorBackground.isDarkColor
+		if #available(macOS 26.0, *), let glass = materialSurfaceView as? NSGlassEffectView {
+			glass.tintColor = theme.translucentWindowTint(intensity: isDark ? 0.28 : 0.32)
+		}
+		if let tintView = fallbackTintView {
+			tintView.layer?.backgroundColor = theme.translucentWindowTint(intensity: isDark ? 0.22 : 0.26).cgColor
+		}
 	}
 
 	func setLinesCount(_ string: String)
@@ -131,6 +151,7 @@ class HUDInfoBarController: NSViewController, InfoBar
 			glassView.translatesAutoresizingMaskIntoConstraints = false
 			glassView.style = .regular
 			glassView.contentView = contentContainer
+			materialSurfaceView = glassView
 			NSLayoutConstraint.activate([
 				contentContainer.leadingAnchor.constraint(equalTo: glassView.leadingAnchor),
 				contentContainer.trailingAnchor.constraint(equalTo: glassView.trailingAnchor),
@@ -143,8 +164,18 @@ class HUDInfoBarController: NSViewController, InfoBar
 		{
 			let effectView = HUDVisualEffectFallbackView(frame: contentContainer.bounds)
 			effectView.translatesAutoresizingMaskIntoConstraints = false
+			let tintOverlay = NSView()
+			tintOverlay.wantsLayer = true
+			tintOverlay.translatesAutoresizingMaskIntoConstraints = false
+			effectView.addSubview(tintOverlay)
 			effectView.addSubview(contentContainer)
+			fallbackTintView = tintOverlay
+			materialSurfaceView = effectView
 			NSLayoutConstraint.activate([
+				tintOverlay.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
+				tintOverlay.trailingAnchor.constraint(equalTo: effectView.trailingAnchor),
+				tintOverlay.topAnchor.constraint(equalTo: effectView.topAnchor),
+				tintOverlay.bottomAnchor.constraint(equalTo: effectView.bottomAnchor),
 				contentContainer.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
 				contentContainer.trailingAnchor.constraint(equalTo: effectView.trailingAnchor),
 				contentContainer.topAnchor.constraint(equalTo: effectView.topAnchor),
