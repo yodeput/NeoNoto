@@ -19,6 +19,11 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 	var inactiveDocuments: () -> [Document] = { DocumentSession.shared.recoveredDocuments }
 	var activeDocument: () -> Document? = { DocumentSession.shared.activeDocument }
 	var activateDocument: (Document) -> Void = { DocumentSession.shared.activate($0) }
+	var closeDocument: (Document) -> Void = { ($0.documentSession ?? .shared).requestClose($0) }
+	var deleteDraft: (Document) -> Void = { ($0.documentSession ?? .shared).requestDeleteDraft($0) }
+	var removeRecentURL: (URL) -> Void = { url in
+		(NSDocumentController.shared as? SessionDocumentController)?.removeRecentDocumentURL(url)
+	}
 	private enum Entry {
 		case document(Document), recentHeader, file(URL)
 		var key: String? {
@@ -33,6 +38,14 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 	private(set) var urls: [URL] = []
 	let searchField = NSSearchField()
 	let tableView = FilesTableView()
+	var fileIconIsLight: Bool? {
+		didSet {
+			guard fileIconIsLight != oldValue else { return }
+			for row in 0..<tableView.numberOfRows {
+				(tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileRowView)?.fileIconIsLight = fileIconIsLight
+			}
+		}
+	}
 	let footerView = NSView()
 	let newDocumentButton = NSButton()
 	let settingsButton = NSButton()
@@ -237,16 +250,39 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		label.lineBreakMode = .byTruncatingMiddle
 		label.font = .systemFont(ofSize: NSFont.systemFontSize)
 		cell.imageView = icon
+		cell.fileIconIsLight = fileIconIsLight
 		cell.fileIconURL = fileURL
 		cell.textField = label
 		cell.toolTip = document?.fileURL?.path ?? name
 		let dirty = NSImageView()
 		dirty.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: "Unsaved changes")
-		dirty.isHidden = document?.isDocumentEdited != true
 		dirty.contentTintColor = .secondaryLabelColor
+		let closeButton = NSButton()
+		let closeTitle: String
+		switch entry {
+		case .document(let value):
+			closeTitle = openDocuments().contains(where: { $0 === value }) ? "Close" : "Delete Draft"
+		case .file:
+			closeTitle = "Remove from Recent"
+		case .recentHeader:
+			closeTitle = "Close"
+		}
+		closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: closeTitle)?
+			.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+		closeButton.imagePosition = .imageOnly
+		closeButton.bezelStyle = .inline
+		closeButton.isBordered = false
+		closeButton.contentTintColor = .secondaryLabelColor
+		closeButton.toolTip = closeTitle
+		closeButton.setAccessibilityLabel("\(closeTitle) \(name)")
+		closeButton.target = self
+		closeButton.action = #selector(closeRowButtonClicked(_:))
+		closeButton.isHidden = true
 		cell.dirtyIndicator = dirty
+		cell.closeButton = closeButton
+		cell.hasUnsavedIndicator = document?.isDocumentEdited == true
 		label.setAccessibilityLabel(document?.isDocumentEdited == true ? "\(name), unsaved changes" : name)
-		for child in [icon, label, dirty] {
+		for child in [icon, label, dirty, closeButton] {
 			child.translatesAutoresizingMaskIntoConstraints = false
 			cell.addSubview(child)
 		}
@@ -256,9 +292,13 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 			icon.widthAnchor.constraint(equalToConstant: 16),
 			icon.heightAnchor.constraint(equalToConstant: 16),
 			label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-			label.trailingAnchor.constraint(equalTo: dirty.leadingAnchor, constant: -6),
-			dirty.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
-			dirty.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			label.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -4),
+			closeButton.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+			closeButton.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+			closeButton.widthAnchor.constraint(equalToConstant: 18),
+			closeButton.heightAnchor.constraint(equalToConstant: 18),
+			dirty.centerXAnchor.constraint(equalTo: closeButton.centerXAnchor),
+			dirty.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
 			dirty.widthAnchor.constraint(equalToConstant: 6),
 			dirty.heightAnchor.constraint(equalToConstant: 6),
 			label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
@@ -278,7 +318,7 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 
 
 	private enum FileAction: Int {
-		case open, save, saveAs, duplicate, rename, printDocument, showInFinder, copyPath, close, deleteDraft
+		case open, save, saveAs, duplicate, rename, printDocument, showInFinder, copyPath, close, deleteDraft, removeRecent
 	}
 
 	func contextMenu(forRow row: Int) -> NSMenu?
@@ -323,6 +363,9 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 			if let document = document, document.documentSession?.isRecoveryEnabled == true, document.fileURL == nil || document.isDocumentEdited {
 				add(document.fileURL == nil ? "Delete Draft…" : "Delete Recovery Copy…", .deleteDraft)
 			}
+		} else if url != nil {
+			menu.addItem(.separator())
+			add("Remove from Recent", .removeRecent)
 		}
 		return menu
 	}
@@ -337,7 +380,9 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 			if let document = document { activateDocument(document) }
 			else if let url = url { openURL(url) }
 		case .deleteDraft:
-			if let document = document { (document.documentSession ?? .shared).requestDeleteDraft(document) }
+			if let document = document { deleteDraft(document) }
+		case .removeRecent:
+			if let url = url { removeRecentURL(url) }
 		case .showInFinder:
 			if let url = url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
 		case .copyPath:
@@ -354,9 +399,32 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 			case .duplicate: document.duplicate(sender)
 			case .rename: document.rename(sender)
 			case .printDocument: document.printDocument(sender)
-			case .close: (document.documentSession ?? .shared).requestClose(document)
+			case .close: closeDocument(document)
 			default: break
 			}
+		}
+	}
+
+	@objc func closeRowButtonClicked(_ sender: NSButton)
+	{
+		let row = tableView.row(for: sender)
+		closeEntry(atRow: row)
+	}
+
+	func closeEntry(atRow row: Int)
+	{
+		guard entries.indices.contains(row) else { return }
+		switch entries[row] {
+		case .document(let document):
+			if openDocuments().contains(where: { $0 === document }) {
+				closeDocument(document)
+			} else {
+				deleteDraft(document)
+			}
+		case .file(let url):
+			removeRecentURL(url)
+		case .recentHeader:
+			break
 		}
 	}
 
