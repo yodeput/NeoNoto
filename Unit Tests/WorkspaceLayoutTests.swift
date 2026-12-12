@@ -27,6 +27,183 @@ import Carbon
 
 @Suite(.serialized)
 @MainActor
+struct EditorScrollerTests
+{
+	@Test func horizontalScrollerStaysAtPanelBottomBelowFloatingHUD() throws
+	{
+		let previousMode = Preferences.instance.infoBarMode
+		let previousWrap = Preferences.instance.wrapsLines
+		defer {
+			Preferences.instance.infoBarMode = previousMode
+			Preferences.instance.wrapsLines = previousWrap
+		}
+		Preferences.instance.wrapsLines = false
+		let session = DocumentSession()
+		let document = Document()
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		let window = try #require(session.windowController.window)
+		defer {
+			document.updateChangeCount(.changeCleared)
+			document.close()
+			window.orderOut(nil)
+		}
+		window.setFrame(NSRect(x: 100, y: 100, width: 1100, height: 680), display: true)
+		session.showWindow()
+		let controller = document.prepareEditor()
+		let editor = try #require(controller.textView)
+		editor.string = String(repeating: String(repeating: "Wide text ", count: 80) + "\n", count: 80)
+		editor.sizeToFit()
+		let scroll = try #require(editor.enclosingScrollView)
+		for style in [NSScroller.Style.overlay, .legacy] {
+			scroll.scrollerStyle = style
+			scroll.autohidesScrollers = false
+			for mode in [Preferences.InfoBarMode.hud, .none, .status, .hud] {
+				Preferences.instance.infoBarMode = mode
+				window.contentView?.superview?.layoutSubtreeIfNeeded()
+				scroll.tile()
+				let horizontal = try #require(scroll.horizontalScroller)
+				let frame = horizontal.convert(horizontal.bounds, to: controller.view)
+				let status = controller.currentInfoBarController as? StatusInfoBarController
+				let expectedBottom = status?.view.frame.maxY ?? controller.view.bounds.minY
+				#expect(abs(frame.minY - expectedBottom) <= 1, "style=\(style.rawValue), mode=\(mode.rawValue): scroller must sit at panel bottom")
+				if let hud = controller.currentInfoBarController as? HUDInfoBarController {
+					#expect(frame.maxY <= hud.view.frame.minY + 1)
+				}
+			}
+		}
+		if let root = window.contentView?.superview, let bitmap = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
+			root.cacheDisplay(in: root.bounds, to: bitmap)
+			try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/NeoNoto-horizontal-scrollbar.png"))
+		}
+	}
+}
+
+@Suite(.serialized)
+@MainActor
+struct WorkspaceFileDropTests
+{
+	@Test func filePasteboardFiltersFoldersAndDeduplicatesURLs() throws
+	{
+		let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: directory) }
+		let file = directory.appendingPathComponent("Dropped.txt")
+		try "Dropped contents".write(to: file, atomically: true, encoding: .utf8)
+		let pasteboard = NSPasteboard.withUniqueName()
+		defer { pasteboard.releaseGlobally() }
+		pasteboard.writeObjects([file as NSURL, directory as NSURL, file as NSURL])
+		#expect(WorkspaceFileDrop.containsFileURLs(pasteboard))
+		#expect(WorkspaceFileDrop.supportedURLs(pasteboard) == [file])
+		pasteboard.clearContents()
+		pasteboard.setString("Ordinary dragged text", forType: .string)
+		#expect(!WorkspaceFileDrop.containsFileURLs(pasteboard))
+		#expect(WorkspaceFileDrop.supportedURLs(pasteboard).isEmpty)
+	}
+
+	@Test func droppedFilesOpenInOneSessionAndReuseExistingDocuments() async throws
+	{
+		let controller = try #require(NSDocumentController.shared as? SessionDocumentController)
+		let recordsHistory = controller.recordsRecentDocuments
+		controller.recordsRecentDocuments = false
+		let session = DocumentSession.shared
+		let previousActive = session.activeDocument
+		let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		let first = directory.appendingPathComponent("First.txt")
+		let second = directory.appendingPathComponent("Second.swift")
+		try "First dropped document".write(to: first, atomically: true, encoding: .utf8)
+		try "let value = 42".write(to: second, atomically: true, encoding: .utf8)
+		let draft = Document()
+		draft.fileType = "public.plain-text"
+		session.activate(draft, show: false)
+		draft.prepareEditor().textView.string = "Preserve my unsaved draft"
+		draft.prepareEditor().textView.setSelectedRange(NSRange(location: 3, length: 4))
+		let pasteboard = NSPasteboard.withUniqueName()
+		defer {
+			for document in session.documents where document === draft || document.fileURL?.deletingLastPathComponent() == directory {
+				document.updateChangeCount(.changeCleared)
+				document.close()
+			}
+			if let previousActive = previousActive { session.activate(previousActive, show: false) }
+			session.windowController.window?.orderOut(nil)
+			controller.recordsRecentDocuments = recordsHistory
+			pasteboard.releaseGlobally()
+			try? FileManager.default.removeItem(at: directory)
+		}
+		pasteboard.writeObjects([first as NSURL, second as NSURL])
+		#expect(session.windowController.openDroppedFiles(from: pasteboard))
+		let deadline = Date().addingTimeInterval(3)
+		while session.activeDocument?.fileURL != second && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+		#expect(session.activeDocument?.fileURL == second)
+		let opened = try #require(session.documents.first { $0.fileURL == first })
+		#expect(opened.prepareEditor().textView.string == "First dropped document")
+		#expect(session.activeDocument?.prepareEditor().textView.string == "let value = 42")
+		#expect(opened.documentSession === session)
+		#expect(session.activeDocument?.window === session.windowController.window)
+		#expect(draft.prepareEditor().textView.string == "Preserve my unsaved draft")
+		#expect(draft.prepareEditor().textView.selectedRange() == NSRange(location: 3, length: 4))
+		pasteboard.clearContents()
+		pasteboard.writeObjects([first as NSURL])
+		#expect(session.windowController.openDroppedFiles(from: pasteboard))
+		let reopenDeadline = Date().addingTimeInterval(3)
+		while session.activeDocument !== opened && Date() < reopenDeadline { try await Task.sleep(nanoseconds: 20_000_000) }
+		#expect(session.activeDocument === opened)
+		#expect(session.documents.filter { $0.fileURL == first }.count == 1)
+	}
+}
+
+@Suite(.serialized)
+@MainActor
+struct EditorTopBarScrollingTests
+{
+	@Test func textScrollsBehindGlassWhileFirstLineStartsBelowIt() async throws
+	{
+		let session = DocumentSession()
+		let document = Document()
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		let workspace = session.windowController
+		let window = try #require(workspace.window)
+		defer {
+			document.updateChangeCount(.changeCleared)
+			document.close()
+			window.orderOut(nil)
+		}
+		window.setFrame(NSRect(x: 100, y: 100, width: 1100, height: 680), display: true)
+		session.showWindow()
+		let editor = document.prepareEditor().textView!
+		editor.string = (1...200).map { "Line \($0): text scrolling beneath the glass toolbar." }.joined(separator: "\n")
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		let scroll = try #require(editor.enclosingScrollView)
+		let panel = workspace.editorPanelController
+		let card = panel.cardView
+		let glass = try #require(panel.topBarBackgroundView)
+		let glassFrame = glass.convert(glass.bounds, to: card)
+		let viewport = scroll.contentView.convert(scroll.contentView.bounds, to: card)
+		#expect(viewport.maxY >= glassFrame.maxY - 1)
+		#expect(try #require(card.subviews.firstIndex(of: document.prepareEditor().view)) < #require(card.subviews.firstIndex(of: glass)))
+		editor.scrollRangeToVisible(NSRange(location: 0, length: 0))
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		let first = editor.firstRect(forCharacterRange: NSRange(location: 0, length: 1), actualRange: nil)
+		let firstInCard = card.convert(window.convertFromScreen(first), from: nil)
+		#expect(firstInCard.maxY <= glassFrame.minY + 1)
+		scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: 180))
+		scroll.reflectScrolledClipView(scroll.contentView)
+		try await Task.sleep(nanoseconds: 50_000_000)
+		let index = editor.characterIndexForInsertion(at: NSPoint(x: editor.textContainerOrigin.x + 10, y: scroll.contentView.bounds.minY + 20))
+		let glyph = editor.firstRect(forCharacterRange: NSRange(location: index, length: 1), actualRange: nil)
+		let glyphInCard = card.convert(window.convertFromScreen(glyph), from: nil)
+		#expect(glassFrame.intersects(glyphInCard))
+		if let root = window.contentView?.superview, let bitmap = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
+			root.cacheDisplay(in: root.bounds, to: bitmap)
+			try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/NeoNoto-text-behind-toolbar.png"))
+		}
+	}
+}
+
+@Suite(.serialized)
+@MainActor
 struct FindReplaceTests
 {
 	@Test func searchRespectsUnicodeCaseWordsAndInvalidPatterns() throws
@@ -336,7 +513,7 @@ struct SettingsBehaviorTests
 		defer { window.orderOut(nil) }
 		if #available(macOS 14.0, *) {
 			let host = try #require(window.contentViewController as? NSHostingController<SettingsRootView>)
-			#expect(host.rootView.panes.count == 3)
+			#expect(host.rootView.panes.count == 4)
 			for pane in SettingsPane.allCases {
 				host.rootView.navigation.select(pane)
 				window.contentView?.layoutSubtreeIfNeeded()
@@ -353,68 +530,56 @@ struct SettingsBehaviorTests
 		let split = try #require(window.contentViewController as? NSSplitViewController)
 		let scroll = try #require(split.splitViewItems.first?.viewController.view as? NSScrollView)
 		let list = try #require(scroll.documentView as? NSTableView)
-		#expect(list.numberOfRows == 3)
-		for row in 0..<3 {
+		#expect(list.numberOfRows == 4)
+		for row in 0..<4 {
 			list.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
 			window.contentView?.layoutSubtreeIfNeeded()
-			#expect(window.title == ["General", "Appearance", "About"][row])
+			#expect(window.title == ["General", "Editor", "Appearance", "About"][row])
 			#expect(split.splitViewItems.last?.viewController.view.subviews.count == 1)
 		}
 	}
 
-	@Test func appearancePreviewResizesAndTabsExposeTheirControls() throws
+	@Test func appearanceSettingsHostsGroupedThemeCards() throws
 	{
-		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 560), styleMask: [.titled], backing: .buffered, defer: false)
 		let page = try #require(ThemePreferencesController.make(preferencesWindow: window) as? ThemePreferencesController)
 		window.contentViewController = page
 		defer { window.orderOut(nil) }
 		page.viewWillAppear()
 		if #available(macOS 13.0, *) {
 			#expect(page.children.contains { $0 is NSHostingController<AppearanceSettingsView> })
-			for width in [600.0, 800.0] {
-				window.setContentSize(NSSize(width: width, height: 700))
-				page.view.layoutSubtreeIfNeeded()
-				let preview = try #require(page.editorPreviewTextView.enclosingScrollView)
-				#expect(preview.frame.width > 400)
-				#expect(preview.frame.height >= 200)
-				#expect(page.editorPreviewTextView.invisiblesLayoutManager != nil)
-			}
+			let installed = ConcreteEditorTheme.installedThemes()
+			let items = (installed.native + installed.user).compactMap(CodeThemeThumbnailItem.init)
+			#expect(items.contains { $0.isLight && $0.shortTitle == "Default" })
+			#expect(items.contains { !$0.isLight && $0.shortTitle == "Default" })
 			return
 		}
 		func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
 		let tabs = try #require(descendants(page.view).compactMap { $0 as? NSSegmentedControl }.first { $0.identifier?.rawValue == "appearanceTabs" })
-		for width in [600.0, 800.0] {
-			window.setContentSize(NSSize(width: width, height: 700))
-			page.view.layoutSubtreeIfNeeded()
-			let preview = try #require(page.editorPreviewTextView.enclosingScrollView)
-			#expect(preview.frame.width > width - 60)
-			#expect(preview.frame.height > 250)
-		}
 		for index in 0...2 {
 			tabs.selectedSegment = index
 			#expect(tabs.sendAction(tabs.action, to: tabs.target))
-			page.view.layoutSubtreeIfNeeded()
-			#expect(page.editorPreviewTextView.enclosingScrollView?.frame.width ?? 0 > 700)
 		}
 	}
 
-	@Test func aboutIsCenteredAndShowsCurrentAuthorAndRepository() throws
+	@Test func aboutShowsModernViewAndCurrentRepository() throws
 	{
 		let controller = AboutSettingsController()
 		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 560), styleMask: [.titled], backing: .buffered, defer: false)
 		window.contentViewController = controller
 		defer { window.orderOut(nil) }
 		window.contentView?.layoutSubtreeIfNeeded()
+		#expect(AboutSettingsController.repositoryURL?.absoluteString == "https://github.com/yodeput/NeoNoto")
+		if #available(macOS 13.0, *) {
+			#expect(controller.children.contains { $0 is NSHostingController<AboutSettingsView> })
+			return
+		}
 		func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
 		let content = try #require(window.contentView)
 		let labels = descendants(content).compactMap { $0 as? NSTextField }
 		#expect(labels.contains { $0.stringValue == "Yogi Dewansyah" })
 		#expect(labels.contains { $0.stringValue.contains("Based on Noto.") })
 		#expect(!labels.contains { $0.stringValue.contains("Bruno") })
-		let title = try #require(labels.first { $0.stringValue == "NeoNoto" })
-		#expect(title.alignment == .center)
-		#expect(abs(title.convert(title.bounds, to: content).midX - content.bounds.midX) < 1)
-		#expect(AboutSettingsController.repositoryURL?.absoluteString == "https://github.com/yodeput/NeoNoto")
 		#expect(descendants(content).compactMap { $0 as? NSButton }.contains { $0.title == "GitHub Repository" && $0.action != nil })
 	}
 }
@@ -462,6 +627,119 @@ final class WorkspaceLayoutTests: XCTestCase
 		}
 	}
 
+	func testToolbarCustomizationPreservesPanelTrackingWhenAddingButtons() throws
+	{
+		let session = DocumentSession()
+		let document = Document()
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		let workspace = session.windowController
+		let window = try XCTUnwrap(workspace.window)
+		defer {
+			document.updateChangeCount(.changeCleared)
+			document.close()
+			window.orderOut(nil)
+		}
+		window.setFrame(NSRect(x: 100, y: 100, width: 1200, height: 680), display: true)
+		session.showWindow()
+		let toolbar = try XCTUnwrap(window.toolbar)
+
+		// Simulate opening the Customize Toolbar palette, which asks the delegate for preview items with flag=false.
+		for identifier in workspace.toolbarController.toolbarAllowedItemIdentifiers(toolbar) {
+			_ = workspace.toolbarController.toolbar(toolbar, itemForItemIdentifier: identifier, willBeInsertedIntoToolbar: false)
+		}
+
+		// Simulate dragging a new editor button (Minimap) into the toolbar right before the right sidebar toggle.
+		let rightIndex = try XCTUnwrap(toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "Window.ToggleFindSidebar" })
+		toolbar.insertItem(withItemIdentifier: .init("Editor.Minimap"), at: rightIndex)
+		RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+
+		let updatedRightIndex = try XCTUnwrap(toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "Window.ToggleFindSidebar" })
+		let spacerIndex = try XCTUnwrap(toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "Window.EditorTrailingSpace" })
+		let minimapIndex = try XCTUnwrap(toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "Editor.Minimap" })
+		XCTAssertEqual(spacerIndex, updatedRightIndex - 1, "Alignment spacer must remain immediately before the right sidebar toggle.")
+		XCTAssertLessThan(minimapIndex, spacerIndex, "Added editor buttons must stay inside the editor toolbar group.")
+
+		// Expand right sidebar and confirm the editor group still shifts to track the editor panel.
+		workspace.toggleFindSidebar(nil)
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		let editor = workspace.editorPanelController.cardView
+		let editorRight = editor.convert(editor.bounds, to: nil).maxX
+		let search = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "Editor.Search" }?.view)
+		let searchRight = search.convert(search.bounds, to: nil).maxX
+		XCTAssertLessThan(searchRight, editorRight, "Editor toolbar controls must shift left inside the editor panel after toolbar customization.")
+
+		// Collapse right sidebar and confirm controls return cleanly.
+		workspace.toggleFindSidebar(nil)
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		XCTAssertGreaterThan(search.convert(search.bounds, to: nil).maxX, searchRight, "Editor toolbar controls must shift back right when the right sidebar collapses.")
+	}
+
+	func testMinimumPanelWidthsAndResponsiveToolbarAutoCollapse() throws
+	{
+		let session = DocumentSession()
+		let document = Document()
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		let workspace = session.windowController
+		let window = try XCTUnwrap(workspace.window)
+		defer {
+			document.updateChangeCount(.changeCleared)
+			document.close()
+			window.orderOut(nil)
+		}
+
+		XCTAssertEqual(workspace.filesSidebarItem.minimumThickness, 200)
+		XCTAssertEqual(workspace.editorSplitItem.minimumThickness, 400)
+		XCTAssertEqual(workspace.findSidebarItem.minimumThickness, 260)
+
+		window.setFrame(NSRect(x: 100, y: 100, width: 1200, height: 680), display: true)
+		session.showWindow()
+		let toolbar = try XCTUnwrap(window.toolbar)
+
+		// Verify windowWillResize clamps to the 400pt editor floor.
+		let clamped = workspace.windowWillResize(window, to: NSSize(width: 200, height: 200))
+		XCTAssertGreaterThanOrEqual(clamped.width, 400)
+		XCTAssertGreaterThanOrEqual(clamped.height, 300)
+
+		// Open both sidebars at wide width, then shrink to verify right then left auto-collapse.
+		workspace.filesSidebarItem.isCollapsed = false
+		workspace.findSidebarItem.isCollapsed = false
+		window.setContentSize(NSSize(width: 720, height: 600))
+		workspace.autoCollapseSidebarsIfNeeded(animated: false)
+		XCTAssertTrue(workspace.findSidebarItem.isCollapsed, "Right sidebar should auto-collapse first when window cannot fit all 3 panels.")
+		XCTAssertFalse(workspace.filesSidebarItem.isCollapsed)
+
+		window.setContentSize(NSSize(width: 500, height: 600))
+		workspace.autoCollapseSidebarsIfNeeded(animated: false)
+		XCTAssertTrue(workspace.filesSidebarItem.isCollapsed, "Left sidebar should auto-collapse when window cannot fit left + 400pt editor.")
+
+		if #available(macOS 15.0, *) {
+			let overflow = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "Window.EditorOverflow" } as? NSMenuToolbarItem)
+			let goToLine = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "Editor.GoToLine" })
+
+			// Wide window: all editor buttons visible, overflow hidden.
+			window.setContentSize(NSSize(width: 1100, height: 600))
+			window.contentView?.superview?.layoutSubtreeIfNeeded()
+			XCTAssertTrue(overflow.isHidden)
+			XCTAssertFalse(goToLine.isHidden)
+
+			// Narrow window: lower-priority editor buttons auto-collapse into overflow menu.
+			window.setContentSize(NSSize(width: 400, height: 500))
+			window.contentView?.superview?.layoutSubtreeIfNeeded()
+			XCTAssertFalse(overflow.isHidden)
+			XCTAssertTrue(goToLine.isHidden)
+			XCTAssertFalse(overflow.menu.items.isEmpty)
+
+			// Widening restores collapsed buttons and hides overflow again.
+			window.setContentSize(NSSize(width: 1100, height: 600))
+			window.contentView?.superview?.layoutSubtreeIfNeeded()
+			XCTAssertTrue(overflow.isHidden)
+			XCTAssertFalse(goToLine.isHidden)
+		}
+	}
+
 	func testToolbarSimpleSearchIsIndependentOfRightSidebar() throws
 	{
 		let session = DocumentSession()
@@ -479,8 +757,8 @@ final class WorkspaceLayoutTests: XCTestCase
 		let toolbar = try XCTUnwrap(workspace.window?.toolbar)
 		XCTAssertEqual(workspace.toolbarController.toolbarDefaultItemIdentifiers(toolbar), [
 			.init("Window.ToggleSidebar"), .flexibleSpace, .init("Editor.Indentation"), .space,
-			.init("Editor.Invisibles"), .init("Editor.GoToLine"), .space, .init("Editor.Search"),
-			.space, .init("Window.EditorTrailingSpace"), .init("Window.ToggleFindSidebar")
+			.init("Editor.Invisibles"), .init("Editor.GoToLine"), .space, .init("Window.EditorOverflow"),
+			.init("Editor.Search"), .space, .init("Window.EditorTrailingSpace"), .init("Window.ToggleFindSidebar")
 		])
 		XCTAssertTrue(workspace.findSidebarItem.isCollapsed)
 		let item = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "Editor.Search" })
@@ -627,7 +905,9 @@ final class WorkspaceLayoutTests: XCTestCase
 			XCTAssertEqual(panel.bounds.maxX - card.frame.maxX, 4, accuracy: 0.5)
 			XCTAssertEqual(card.frame.minY, 4, accuracy: 0.5)
 			XCTAssertEqual(panel.bounds.maxY - card.frame.maxY, 4, accuracy: 0.5)
-			XCTAssertEqual(card.layer?.cornerRadius, 10)
+			XCTAssertTrue(card.matchesContainerCornerRadius)
+			XCTAssertGreaterThanOrEqual(card.layer?.cornerRadius ?? 0, 10)
+			XCTAssertEqual(card.layer?.cornerCurve, .continuous)
 			XCTAssertTrue(editor.enclosingScrollView?.isDescendant(of: pane) == true)
 			let hud = try XCTUnwrap(window.currentInfoBarController as? HUDInfoBarController)
 			XCTAssertTrue(hud.view.superview === pane)
@@ -709,7 +989,7 @@ final class WorkspaceLayoutTests: XCTestCase
 				XCTAssertEqual(panel.bounds.maxX - card.frame.maxX, 4, accuracy: 0.5)
 				let inner = session.windowController.editorPanelController
 				XCTAssertTrue(inner.headerView.isDescendant(of: card))
-				XCTAssertEqual(inner.headerView.frame.maxY, card.bounds.maxY, accuracy: 0.5, "The inner header must start at the top of the card at these widths.")
+				XCTAssertEqual(inner.headerView.convert(inner.headerView.bounds, to: card).maxY, card.bounds.maxY, accuracy: 0.5, "The inner header must start at the top of the card at these widths.")
 				let titleFrame = inner.titleField.convert(inner.titleField.bounds, to: card)
 				XCTAssertGreaterThanOrEqual(titleFrame.minX, 12)
 				XCTAssertLessThanOrEqual(titleFrame.maxY, card.bounds.maxY - 12)
@@ -757,7 +1037,7 @@ final class WorkspaceLayoutTests: XCTestCase
 		sidebar.draftDocuments = { [] }
 		sidebar.openDocuments = { [] }
 		sidebar.activeDocument = { nil }
-		let history = (0..<100).map { URL(fileURLWithPath: "/tmp/NeoNoto-item\($0).txt") }
+		let history = (0..<100).map { URL(fileURLWithPath: "/tmp/NeoNoto-item\($0).swift") }
 		sidebar.recentURLs = { history }
 		var newCount = 0
 		var settingsCount = 0
@@ -883,6 +1163,126 @@ final class WorkspaceLayoutTests: XCTestCase
 			}
 		}
 	}
+
+	func testLeftSidebarCollapseEnablesTabbedEditorForOpenFilesAndDraftsOnly() throws
+	{
+		let session = DocumentSession()
+		let openFile = Document()
+		openFile.fileType = "public.plain-text"
+		openFile.fileURL = URL(fileURLWithPath: "/tmp/NeoNoto-open-tab.swift")
+		let draft = Document()
+		draft.fileType = "public.plain-text"
+		let closedRecentURL = URL(fileURLWithPath: "/tmp/NeoNoto-closed-recent.txt")
+
+		let workspace = session.windowController
+		workspace.filesSidebarController.recentURLs = { [closedRecentURL] }
+		session.activate(openFile, show: false)
+		session.activate(draft, show: false)
+		let window = try XCTUnwrap(workspace.window)
+		defer {
+			for document in [openFile, draft] {
+				document.fileURL = nil
+				document.updateChangeCount(.changeCleared)
+				document.close()
+			}
+			window.orderOut(nil)
+		}
+
+		window.setFrame(NSRect(x: 100, y: 100, width: 1000, height: 640), display: true)
+		session.showWindow()
+
+		// Expanded left sidebar: tab bar stays hidden.
+		workspace.filesSidebarItem.isCollapsed = false
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		XCTAssertFalse(workspace.editorPanelController.isTabBarVisible)
+		XCTAssertTrue(workspace.editorPanelController.tabItemViews.isEmpty)
+
+		// Collapsed left sidebar: tab bar appears with opened file + draft only (never closed Recent URL).
+		workspace.filesSidebarItem.isCollapsed = true
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		XCTAssertTrue(workspace.editorPanelController.isTabBarVisible)
+		let tabs = workspace.editorPanelController.tabItemViews
+		XCTAssertEqual(tabs.count, 2)
+		XCTAssertTrue(tabs.contains { $0.document === openFile })
+		XCTAssertTrue(tabs.contains { $0.document === draft })
+		XCTAssertFalse(tabs.contains { $0.titleLabel.stringValue == closedRecentURL.lastPathComponent })
+
+		// Selecting an inactive tab switches the active document.
+		let openFileTab = try XCTUnwrap(tabs.first { $0.document === openFile })
+		openFileTab.onSelect?()
+		XCTAssertTrue(session.activeDocument === openFile)
+
+		// Closing a tab removes it from open tabs.
+		let draftTab = try XCTUnwrap(workspace.editorPanelController.tabItemViews.first { $0.document === draft })
+		draftTab.onClose?()
+		XCTAssertEqual(workspace.editorPanelController.tabItemViews.count, 1)
+		XCTAssertTrue(workspace.editorPanelController.tabItemViews.first?.document === openFile)
+
+		// Re-expanding left sidebar hides the tab bar again.
+		workspace.filesSidebarItem.isCollapsed = false
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		XCTAssertFalse(workspace.editorPanelController.isTabBarVisible)
+	}
+
+	func testSidebarRowHoverCloseButtonClosesDocumentsAndRemovesRecentFiles() throws
+	{
+		let sidebar = FilesSidebarController()
+		let draft = Document()
+		draft.fileType = "public.plain-text"
+		draft.updateChangeCount(.changeDone)
+		let recentURL = URL(fileURLWithPath: "/tmp/NeoNoto-hover-recent.txt")
+		var closedDoc: Document?
+		var removedURL: URL?
+		var history = [recentURL]
+
+		sidebar.openDocuments = { [draft] }
+		sidebar.draftDocuments = { [draft] }
+		sidebar.inactiveDocuments = { [] }
+		sidebar.activeDocument = { draft }
+		sidebar.recentURLs = { history }
+		sidebar.closeDocument = { closedDoc = $0 }
+		sidebar.removeRecentURL = { url in
+			removedURL = url
+			history.removeAll { $0 == url }
+			sidebar.refresh()
+		}
+
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.contentViewController = sidebar
+		defer {
+			draft.updateChangeCount(.changeCleared)
+			window.close()
+		}
+		sidebar.view.layoutSubtreeIfNeeded()
+
+		let draftRow = try XCTUnwrap(sidebar.row(for: draft))
+		let draftCell = try XCTUnwrap(sidebar.tableView.view(atColumn: 0, row: draftRow, makeIfNecessary: true) as? FileRowView)
+		XCTAssertTrue(draftCell.closeButton?.isHidden == true)
+		XCTAssertTrue(draftCell.dirtyIndicator?.isHidden == false)
+
+		// Hover reveals "x" button and hides unsaved dot in the same trailing slot.
+		draftCell.setHovered(true)
+		XCTAssertTrue(draftCell.closeButton?.isHidden == false)
+		XCTAssertTrue(draftCell.dirtyIndicator?.isHidden == true)
+
+		// Clicking "x" on open document row invokes closeDocument.
+		draftCell.closeButton?.performClick(nil)
+		XCTAssertTrue(closedDoc === draft)
+
+		// Unhover restores unsaved dot and hides "x".
+		draftCell.setHovered(false)
+		XCTAssertTrue(draftCell.closeButton?.isHidden == true)
+		XCTAssertTrue(draftCell.dirtyIndicator?.isHidden == false)
+
+		// Clicking "x" on a Recent file row removes it from the app's list.
+		let recentRow = try XCTUnwrap(sidebar.row(for: recentURL))
+		let recentCell = try XCTUnwrap(sidebar.tableView.view(atColumn: 0, row: recentRow, makeIfNecessary: true) as? FileRowView)
+		recentCell.setHovered(true)
+		recentCell.closeButton?.performClick(nil)
+		XCTAssertEqual(removedURL, recentURL)
+		XCTAssertNil(sidebar.row(for: recentURL))
+	}
 }
 
 @Suite(.serialized)
@@ -891,15 +1291,19 @@ struct FileIconTests
 {
 	@Test func resolvesRequestedExtensionsAndCaseInsensitiveNames()
 	{
-		let expected = ["txt": "text", "json": "json", "tsx": "reactts", "ts": "typescript",
-			"js": "js", "jsx": "reactjs", "md": "markdown", "html": "html", "css": "css", "py": "python", "go": "go", "clj": "clojure", "cxx": "cpp"]
+		let expected = ["json": "json", "tsx": "reactts", "ts": "typescript",
+			"js": "js", "jsx": "reactjs", "md": "markdown", "html": "html", "css": "css", "py": "python", "go": "go", "cxx": "cpp", "swift": "swift", "rs": "rust"]
 		for (ext, icon) in expected {
 			let url = URL(fileURLWithPath: "/tmp/Example." + ext.uppercased())
 			#expect(FileIconProvider.iconName(for: url, isLight: false) == "file_type_" + icon)
 		}
-		#expect(FileIconProvider.iconName(for: URL(fileURLWithPath: "/tmp/PACKAGE.JSON"), isLight: false) == "file_type_npm")
+		#expect(FileIconProvider.iconName(for: URL(fileURLWithPath: "/tmp/PACKAGE.JSON"), isLight: false) == "file_type_json")
 		#expect(FileIconProvider.iconName(for: URL(fileURLWithPath: "/tmp/Dockerfile"), isLight: false) == "file_type_docker")
-		#expect(FileIconProvider.iconName(for: URL(fileURLWithPath: "/tmp/module.d.ts"), isLight: false) == "file_type_typescriptdef")
+		#expect(FileIconProvider.iconName(for: URL(fileURLWithPath: "/tmp/module.d.ts"), isLight: false) == "file_type_typescript")
+		#expect(FileIconProvider.iconName(for: URL(fileURLWithPath: "/tmp/.zshenv"), isLight: false) == "file_type_shell")
+		for unsupported in ["notes.txt", "core.clj", "archive.zip", "mockup.psd"] {
+			#expect(FileIconProvider.iconName(for: URL(fileURLWithPath: "/tmp/" + unsupported), isLight: false) == nil)
+		}
 	}
 
 	@Test func keepsFallbackAndUsesLightArtwork()
@@ -921,16 +1325,89 @@ struct FileIconTests
 		#expect(cell.imageView?.contentTintColor == .alternateSelectedControlTextColor)
 	}
 
+	@Test func iconRowsFollowAppThemeEvenWhenNativeAppearanceDiffers() throws
+	{
+		let sidebar = FilesSidebarController()
+		let url = URL(fileURLWithPath: "/tmp/NeoNoto-icon-appearance.json")
+		sidebar.recentURLs = { [url] }
+		sidebar.draftDocuments = { [] }
+		sidebar.openDocuments = { [] }
+		sidebar.inactiveDocuments = { [] }
+		sidebar.activeDocument = { nil }
+		sidebar.fileIconIsLight = false
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.appearance = NSAppearance(named: .aqua)
+		window.contentViewController = sidebar
+		window.orderFront(nil)
+		defer { window.close() }
+		sidebar.view.layoutSubtreeIfNeeded()
+		let row = try #require(sidebar.row(for: url))
+		let cell = try #require(sidebar.tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileRowView)
+		for isLight in [false, true, false] {
+			sidebar.fileIconIsLight = isLight
+			let expected = try #require(FileIconProvider.image(for: url, isLight: isLight))
+			#expect(cell.imageView?.image === expected)
+			let newCell = try #require(sidebar.tableView(sidebar.tableView, viewFor: sidebar.tableView.tableColumns.first, row: row) as? FileRowView)
+			#expect(newCell.imageView?.image === expected)
+		}
+	}
+
+	@Test func workspaceSuppliesItsSelectedThemeToFileIcons()
+	{
+		let workspace = WorkspaceWindowController(session: DocumentSession())
+		defer { workspace.window?.close() }
+		#expect(workspace.filesSidebarController.fileIconIsLight == !Preferences.instance.editorTheme.editorBackground.isDarkColor)
+	}
+
+	@Test func darkModeBrightensUnpairedMonochromeArtwork() throws
+	{
+		for name in ["guide.md", "README.md", "component.tsx"] {
+			let url = URL(fileURLWithPath: "/tmp/" + name)
+			let darkTint = try #require(FileIconProvider.tintColor(for: url, isLight: false))
+			#expect(darkTint.luminance > 0.6)
+			#expect(FileIconProvider.tintColor(for: url, isLight: true) == nil)
+			let darkImage = try #require(FileIconProvider.image(for: url, isLight: false))
+			let lightImage = try #require(FileIconProvider.image(for: url, isLight: true))
+			#expect(darkImage.isTemplate)
+			#expect(!lightImage.isTemplate)
+			#expect(darkImage !== lightImage)
+			let cell = FileRowView()
+			let imageView = NSImageView()
+			cell.addSubview(imageView)
+			cell.imageView = imageView
+			cell.fileIconURL = url
+			cell.fileIconIsLight = false
+			#expect(imageView.contentTintColor == darkTint)
+			cell.fileIconIsLight = true
+			#expect(imageView.contentTintColor == nil)
+		}
+	}
+
 	@Test func bundlesEveryMappedIconAndFinderExtension()
 	{
 		let mappings = FileIconProvider.mappings
-		#expect(mappings.extensions.count > 1100)
-		#expect(mappings.filenames.count > 1500)
+		#expect(!mappings.extensions.isEmpty)
+		#expect(!mappings.filenames.isEmpty)
+		for ext in mappings.extensions.keys {
+			#expect(EditorLanguage.detect(url: URL(fileURLWithPath: "/tmp/example." + ext)) != .plainText, "Unsupported extension mapped: \(ext)")
+		}
+		for filename in mappings.filenames.keys {
+			#expect(EditorLanguage.detect(url: URL(fileURLWithPath: "/tmp/" + filename)) != .plainText, "Unsupported filename mapped: \(filename)")
+		}
 		let bundle = Bundle(for: FileRowView.self)
-		let names = Set(mappings.extensions.values).union(mappings.filenames.values).union(mappings.light.values)
+		let baseNames = Set(mappings.extensions.values).union(mappings.filenames.values)
+		let names = baseNames.union(mappings.light.values)
 		for name in names {
 			#expect(bundle.url(forResource: name, withExtension: "icns") != nil, "Missing artwork: \(name)")
 		}
+		for tintName in mappings.darkTints?.keys ?? [:].keys {
+			#expect(baseNames.contains(tintName), "Unreferenced dark tint: \(tintName)")
+		}
+		let bundledFileIcons = Set((bundle.urls(forResourcesWithExtension: "icns", subdirectory: nil) ?? [])
+			.map { $0.deletingPathExtension().lastPathComponent }
+			.filter { $0.hasPrefix("file_type_") || $0 == "default_file" })
+		#expect(bundledFileIcons == names)
 		let declarations = bundle.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]] ?? []
 		var finderIcons: [String: String] = [:]
 		for declaration in declarations {
@@ -938,8 +1415,176 @@ struct FileIconTests
 				  let extensions = declaration["CFBundleTypeExtensions"] as? [String] else { continue }
 			for ext in extensions { finderIcons[ext] = icon }
 		}
+		#expect(finderIcons.count == mappings.extensions.count)
 		for (ext, icon) in mappings.extensions {
 			#expect(finderIcons[ext] == icon + ".icns", "Missing Finder association: \(ext)")
 		}
+	}
+}
+
+@Suite("Editor minimap layout", .serialized)
+@MainActor
+struct EditorMinimapLayoutTests
+{
+	@Test func dockedMinimapReserves96PointsAutoCollapsesBelow420AndToggles() throws
+	{
+		let previousShowsMinimap = Preferences.instance.showsMinimap
+		let previousWrap = Preferences.instance.wrapsLines
+		Preferences.instance.showsMinimap = true
+		Preferences.instance.wrapsLines = true
+		defer {
+			Preferences.instance.showsMinimap = previousShowsMinimap
+			Preferences.instance.wrapsLines = previousWrap
+		}
+
+		let session = DocumentSession()
+		let document = Document()
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		let workspace = session.windowController
+		let window = try #require(workspace.window as? WorkspaceWindow)
+		defer {
+			document.updateChangeCount(.changeCleared)
+			document.close()
+			window.orderOut(nil)
+		}
+
+		window.setFrame(NSRect(x: 100, y: 100, width: 960, height: 560), display: true)
+		session.showWindow()
+		let controller = document.prepareEditor()
+		let pane = controller.view
+		let editor = try #require(controller.textView)
+		let scroll = try #require(editor.enclosingScrollView)
+		let minimap = try #require(controller.minimapView)
+
+		editor.string = String(repeating: "Wrapped paragraph line in editor with docked minimap. ", count: 30)
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+
+		#expect(pane.bounds.width >= EditorMinimapView.autoCollapseThreshold)
+		#expect(!minimap.isHidden)
+		#expect(abs(minimap.frame.width - EditorMinimapView.preferredWidth) < 0.5)
+		#expect(abs(scroll.frame.maxX - minimap.frame.minX) < 0.5)
+		#expect(abs(minimap.frame.maxX - pane.bounds.maxX) < 0.5)
+		#expect(editor.frame.width <= scroll.contentSize.width + 0.5)
+
+		// Collapse left sidebar and shrink below 420 pt pane width to verify automatic collapse.
+		workspace.splitViewController.splitViewItems.first?.isCollapsed = true
+		window.setContentSize(NSSize(width: 360, height: 400))
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+
+		#expect(pane.bounds.width < EditorMinimapView.autoCollapseThreshold)
+		#expect(minimap.isHidden)
+		#expect(abs(scroll.frame.width - pane.bounds.width) < 0.5)
+
+		// Widen window again and verify minimap automatically reappears.
+		window.setContentSize(NSSize(width: 900, height: 520))
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+
+		#expect(pane.bounds.width >= EditorMinimapView.autoCollapseThreshold)
+		#expect(!minimap.isHidden)
+		#expect(abs(scroll.frame.maxX - minimap.frame.minX) < 0.5)
+
+		// Verify View menu item validation and toggleMinimap action.
+		let menuItem = NSMenuItem(title: "Hide Minimap", action: #selector(WorkspaceWindow.toggleMinimap(_:)), keyEquivalent: "m")
+		#expect(window.validateMenuItem(menuItem))
+		#expect(menuItem.title == "Hide Minimap")
+
+		window.toggleMinimap(menuItem)
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		#expect(!Preferences.instance.showsMinimap)
+		#expect(minimap.isHidden)
+		#expect(abs(scroll.frame.width - pane.bounds.width) < 0.5)
+		#expect(window.validateMenuItem(menuItem))
+		#expect(menuItem.title == "Show Minimap")
+
+		window.toggleMinimap(menuItem)
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+		#expect(Preferences.instance.showsMinimap)
+		#expect(!minimap.isHidden)
+	}
+
+	@Test func toolbarAllowsOptionalMinimapAndSearchFeedsMinimapTicks() throws
+	{
+		let previousShowsMinimap = Preferences.instance.showsMinimap
+		Preferences.instance.showsMinimap = true
+		defer { Preferences.instance.showsMinimap = previousShowsMinimap }
+
+		let session = DocumentSession()
+		let document = Document()
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		let workspace = session.windowController
+		let window = try #require(workspace.window)
+		defer {
+			document.updateChangeCount(.changeCleared)
+			document.close()
+			window.orderOut(nil)
+		}
+
+		window.setFrame(NSRect(x: 100, y: 100, width: 1000, height: 600), display: true)
+		session.showWindow()
+
+		let toolbar = try #require(window.toolbar)
+		let allowed = workspace.toolbarController.toolbarAllowedItemIdentifiers(toolbar)
+		let defaults = workspace.toolbarController.toolbarDefaultItemIdentifiers(toolbar)
+		#expect(allowed.contains(.init("Editor.Minimap")))
+		#expect(!defaults.contains(.init("Editor.Minimap")))
+
+		let minimapToolbarItem = try #require(
+			workspace.toolbarController.toolbar(toolbar, itemForItemIdentifier: .init("Editor.Minimap"), willBeInsertedIntoToolbar: true)
+		)
+		#expect(minimapToolbarItem.image != nil)
+		#expect(minimapToolbarItem.action != nil)
+
+		let controller = document.prepareEditor()
+		let editor = try #require(controller.textView)
+		let minimap = try #require(controller.minimapView)
+		editor.string = "alpha\nneedle one\nbeta\nNEEDLE two\ngamma"
+		editor.rebuildMinimapSnapshotNow()
+
+		// Right Find & Replace sidebar feeds live match lines to the minimap.
+		let findPanel = workspace.findSidebarController
+		_ = findPanel.view
+		findPanel.findField.stringValue = "needle"
+		findPanel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: findPanel.findField))
+		#expect(minimap.findMatchLines == [1, 3])
+
+		findPanel.findField.stringValue = ""
+		findPanel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: findPanel.findField))
+		#expect(minimap.findMatchLines.isEmpty)
+
+		// Toolbar quick-search popover also feeds and clears match lines.
+		workspace.toolbarController.searchField.stringValue = "needle"
+		workspace.toolbarController.controlTextDidChange(
+			Notification(name: NSControl.textDidChangeNotification, object: workspace.toolbarController.searchField)
+		)
+		#expect(minimap.findMatchLines == [1, 3])
+
+		_ = workspace.toolbarController.control(
+			workspace.toolbarController.searchField,
+			textView: NSTextView(),
+			doCommandBy: #selector(NSResponder.cancelOperation(_:))
+		)
+		#expect(minimap.findMatchLines.isEmpty)
+	}
+
+	@Test func showsMinimapPreferenceDefaultsToTruePersistsAndResets() throws
+	{
+		let suite = "NeoNoto.MinimapSettings." + UUID().uuidString
+		let preferences = try #require(Preferences(suiteName: suite))
+		defer { preferences.removePersistentDomain(forName: suite) }
+
+		#expect(preferences.showsMinimap)
+		var changeCount = 0
+		let bindings = SettingsBindings(preferences: preferences, changed: { changeCount += 1 })
+		bindings.bool(\.showsMinimap).wrappedValue = false
+		#expect(!preferences.showsMinimap)
+		#expect(changeCount == 1)
+
+		let reloaded = try #require(Preferences(suiteName: suite))
+		#expect(!reloaded.showsMinimap)
+
+		preferences.resetToDefault()
+		#expect(preferences.showsMinimap)
 	}
 }

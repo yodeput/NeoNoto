@@ -1,11 +1,13 @@
 import AppKit
 
 /// A real document-less host: launching the app never creates an unsaved document.
-final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
+final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSDraggingDestination
 {
 	let splitViewController = NSSplitViewController()
 	let filesSidebarController = FilesSidebarController()
 	let findSidebarController = FindReplaceSidebarController()
+	private(set) var filesSidebarItem: NSSplitViewItem!
+	private(set) var editorSplitItem: NSSplitViewItem!
 	private(set) var findSidebarItem: NSSplitViewItem!
 
 	let session: DocumentSession
@@ -14,6 +16,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 	private let shellController = TranslucentWindowShellController()
 	private var themeObservation: NSKeyValueObservation?
 	private var framePreferenceObservation: NSKeyValueObservation?
+	private var filesSidebarCollapseObservation: NSKeyValueObservation?
 	lazy var toolbarController = WorkspaceToolbarController(workspace: self)
 
 	init(session: DocumentSession)
@@ -24,6 +27,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 			backing: .buffered, defer: false)
 		super.init(window: window)
 		window.delegate = self
+		window.registerForDraggedTypes([.fileURL])
 		shouldCloseDocument = false
 		window.tabbingMode = .disallowed
 		window.title = "NeoNoto"
@@ -31,7 +35,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 		window.titleVisibility = .hidden
 		window.titlebarAppearsTransparent = true
 		window.titlebarSeparatorStyle = .none
-		window.minSize = NSSize(width: 340, height: 280)
+		window.minSize = NSSize(width: 400, height: 300)
 		window.isReleasedWhenClosed = false
 		window.isRestorable = false
 		window.isOpaque = false
@@ -41,15 +45,29 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 		splitViewController.splitView.dividerStyle = .thin
 		let sidebar = NSSplitViewItem(viewController: filesSidebarController)
 		sidebar.canCollapse = true
-		sidebar.minimumThickness = 180
+		sidebar.minimumThickness = 200
 		sidebar.maximumThickness = 320
 		sidebar.preferredThicknessFraction = 0.30
 		sidebar.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
+		filesSidebarItem = sidebar
 		welcomeController.view = makeWelcomeView()
 		editorPanelController.documentProvider = { [weak self] in self?.session.activeDocument }
+		editorPanelController.tabDocumentsProvider = { [weak self] in
+			self?.session.documents.filter { !$0.isSessionClosed } ?? []
+		}
+		editorPanelController.activateDocument = { [weak self] document in
+			self?.session.activate(document)
+		}
+		editorPanelController.closeDocument = { [weak self] document in
+			self?.session.requestClose(document)
+		}
+		editorPanelController.newDocumentHandler = {
+			NSDocumentController.shared.newDocument(nil)
+		}
 		editorPanelController.setContentController(welcomeController)
 		let content = NSSplitViewItem(viewController: editorPanelController)
-		content.minimumThickness = 304
+		content.minimumThickness = 400
+		editorSplitItem = content
 		if #available(macOS 26.0, *) { content.automaticallyAdjustsSafeAreaInsets = true }
 		splitViewController.addSplitViewItem(sidebar)
 		splitViewController.addSplitViewItem(content)
@@ -57,7 +75,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 		findSidebarController.closeHandler = { [weak self] in self?.toggleFindSidebar(nil) }
 		let findSidebar = NSSplitViewItem(viewController: findSidebarController)
 		findSidebar.canCollapse = true
-		findSidebar.minimumThickness = 280
+		findSidebar.minimumThickness = 260
 		findSidebar.maximumThickness = 400
 		findSidebar.holdingPriority = .defaultHigh
 		findSidebar.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
@@ -72,7 +90,22 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 		updateEditorToolbar()
 		splitViewController.splitView.setPosition(240, ofDividerAt: 0)
 		if !Preferences.instance.remembersWindowFrame || !window.setFrameUsingName("NeoNoto.WelcomeWindow") { window.center() }
+		autoCollapseSidebarsIfNeeded(animated: false)
 		updateWindowAppearance()
+		filesSidebarCollapseObservation = sidebar.observe(\.isCollapsed, options: [.initial, .new]) { [weak self] item, _ in
+			let collapsed = item.isCollapsed
+			if Thread.isMainThread {
+				MainActor.assumeIsolated {
+					guard let self else { return }
+					self.editorPanelController.setTabBarMode(collapsed, animated: self.shouldAnimateTransitions)
+				}
+			} else {
+				Task { @MainActor [weak self] in
+					guard let self else { return }
+					self.editorPanelController.setTabBarMode(collapsed, animated: self.shouldAnimateTransitions)
+				}
+			}
+		}
 		framePreferenceObservation = Preferences.instance.observe(\.remembersWindowFrame, options: [.new]) { [weak window] pref, _ in
 			window?.setFrameAutosaveName(pref.remembersWindowFrame ? "NeoNoto.WelcomeWindow" : "")
 		}
@@ -83,21 +116,191 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 
 	required init?(coder: NSCoder) { return nil }
 
+	func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation
+	{
+		let urls = WorkspaceFileDrop.supportedURLs(sender.draggingPasteboard)
+		sender.numberOfValidItemsForDrop = urls.count
+		return !urls.isEmpty && sender.draggingSourceOperationMask.contains(.copy) ? .copy : []
+	}
+
+	func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
+	func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { !draggingEntered(sender).isEmpty }
+	func performDragOperation(_ sender: NSDraggingInfo) -> Bool { openDroppedFiles(from: sender.draggingPasteboard) }
+
+	@discardableResult
+	func openDroppedFiles(from pasteboard: NSPasteboard) -> Bool
+	{
+		let urls = WorkspaceFileDrop.supportedURLs(pasteboard)
+		guard !urls.isEmpty else { return false }
+		openDroppedURLs(urls[...])
+		return true
+	}
+
+	private func openDroppedURLs(_ urls: ArraySlice<URL>)
+	{
+		guard let url = urls.first else { return }
+		// Use the native document controller for encoding, errors, recent history, and URL reuse.
+		NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { [weak self] _, _, error in
+			if let error = error { NSApp.presentError(error) }
+			self?.openDroppedURLs(urls.dropFirst())
+		}
+	}
+
+	func minimumWidthForOpenPanels(leftCollapsed: Bool? = nil, rightCollapsed: Bool? = nil) -> CGFloat
+	{
+		guard let filesSidebarItem, let editorSplitItem, let findSidebarItem else { return 400 }
+		let leftIsCollapsed = leftCollapsed ?? filesSidebarItem.isCollapsed
+		let rightIsCollapsed = rightCollapsed ?? findSidebarItem.isCollapsed
+		let left = leftIsCollapsed ? 0 : filesSidebarItem.minimumThickness
+		let center = editorSplitItem.minimumThickness
+		let right = rightIsCollapsed ? 0 : findSidebarItem.minimumThickness
+		let dividerCount = (leftIsCollapsed ? 0 : 1) + (rightIsCollapsed ? 0 : 1)
+		let dividers = CGFloat(dividerCount) * splitViewController.splitView.dividerThickness
+		return max(400, left + center + right + dividers)
+	}
+
+	func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize
+	{
+		let minEditorWidth = editorSplitItem?.minimumThickness ?? 400
+		return NSSize(width: max(frameSize.width, minEditorWidth), height: max(frameSize.height, 300))
+	}
+
+	func windowDidResize(_ notification: Notification)
+	{
+		autoCollapseSidebarsIfNeeded(animated: false)
+		toolbarController.updatePanelAlignment()
+	}
+
+	private var isAutoCollapsingSidebars = false
+
+	func autoCollapseSidebarsIfNeeded(animated: Bool = false)
+	{
+		guard !isAutoCollapsingSidebars,
+			  let window,
+			  let filesSidebarItem,
+			  let findSidebarItem else { return }
+		let availableWidth = window.contentView?.bounds.width ?? window.frame.width
+		guard availableWidth > 0 else { return }
+
+		var collapseRight = false
+		var collapseLeft = false
+
+		if !findSidebarItem.isCollapsed && availableWidth < minimumWidthForOpenPanels() {
+			collapseRight = true
+		}
+		let rightAfterStep = collapseRight ? true : findSidebarItem.isCollapsed
+		if !filesSidebarItem.isCollapsed && availableWidth < minimumWidthForOpenPanels(leftCollapsed: false, rightCollapsed: rightAfterStep) {
+			collapseLeft = true
+		}
+
+		guard collapseRight || collapseLeft else { return }
+		isAutoCollapsingSidebars = true
+		defer { isAutoCollapsingSidebars = false }
+
+		if collapseRight {
+			window.makeFirstResponder(session.activeDocument?.editorController?.textView)
+		}
+		if animated && shouldAnimateTransitions {
+			NSAnimationContext.runAnimationGroup { context in
+				context.duration = 0.22
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				context.allowsImplicitAnimation = true
+				if collapseRight { findSidebarItem.animator().isCollapsed = true }
+				if collapseLeft { filesSidebarItem.animator().isCollapsed = true }
+				splitViewController.view.layoutSubtreeIfNeeded()
+				toolbarController.updatePanelAlignment()
+			}
+		} else {
+			if collapseRight { findSidebarItem.isCollapsed = true }
+			if collapseLeft { filesSidebarItem.isCollapsed = true }
+			splitViewController.view.layoutSubtreeIfNeeded()
+			toolbarController.updatePanelAlignment()
+		}
+	}
+
+	private var shouldAnimateTransitions: Bool
+	{
+		!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+	}
+
+	private func setSidebarCollapsed(_ item: NSSplitViewItem, collapsed: Bool)
+	{
+		guard item.isCollapsed != collapsed else { return }
+		let isOpening = !collapsed
+		let otherSidebar: NSSplitViewItem? = (item === filesSidebarItem) ? findSidebarItem : (item === findSidebarItem ? filesSidebarItem : nil)
+		var shouldCollapseOther = false
+		var targetWindowFrame: NSRect?
+
+		if isOpening, let window = window {
+			let neededWidth = minimumWidthForOpenPanels(
+				leftCollapsed: item === filesSidebarItem ? false : filesSidebarItem.isCollapsed,
+				rightCollapsed: item === findSidebarItem ? false : findSidebarItem.isCollapsed
+			)
+			if window.frame.width < neededWidth {
+				if let other = otherSidebar, !other.isCollapsed {
+					shouldCollapseOther = true
+				}
+				let widthAfterSwap = minimumWidthForOpenPanels(
+					leftCollapsed: item === filesSidebarItem ? false : (shouldCollapseOther ? true : filesSidebarItem.isCollapsed),
+					rightCollapsed: item === findSidebarItem ? false : (shouldCollapseOther ? true : findSidebarItem.isCollapsed)
+				)
+				if window.frame.width < widthAfterSwap {
+					var frame = window.frame
+					let maxScreenWidth = window.screen?.visibleFrame.width ?? widthAfterSwap
+					frame.size.width = min(max(frame.size.width, widthAfterSwap), maxScreenWidth)
+					if let visible = window.screen?.visibleFrame, frame.maxX > visible.maxX {
+						frame.origin.x = max(visible.minX, visible.maxX - frame.size.width)
+					}
+					targetWindowFrame = frame
+				}
+			}
+		}
+
+		if shouldAnimateTransitions {
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.22
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				context.allowsImplicitAnimation = true
+				if let frame = targetWindowFrame {
+					window?.animator().setFrame(frame, display: true)
+				}
+				if shouldCollapseOther, let other = otherSidebar {
+					other.animator().isCollapsed = true
+				}
+				item.animator().isCollapsed = collapsed
+				splitViewController.view.layoutSubtreeIfNeeded()
+				toolbarController.updatePanelAlignment()
+			}, completionHandler: { [weak self] in
+				Task { @MainActor in
+					self?.splitViewController.view.layoutSubtreeIfNeeded()
+					self?.toolbarController.updatePanelAlignment()
+				}
+			})
+		} else {
+			if let frame = targetWindowFrame {
+				window?.setFrame(frame, display: true)
+			}
+			if shouldCollapseOther, let other = otherSidebar {
+				other.isCollapsed = true
+			}
+			item.isCollapsed = collapsed
+			splitViewController.view.layoutSubtreeIfNeeded()
+			toolbarController.updatePanelAlignment()
+		}
+	}
+
 	@IBAction func toggleFindSidebar(_ sender: Any?)
 	{
 		if !findSidebarItem.isCollapsed {
 			window?.makeFirstResponder(session.activeDocument?.editorController?.textView)
 		}
-		findSidebarItem.isCollapsed.toggle()
-		splitViewController.view.layoutSubtreeIfNeeded()
-		toolbarController.updatePanelAlignment()
+		setSidebarCollapsed(findSidebarItem, collapsed: !findSidebarItem.isCollapsed)
 	}
 
 	func showFindSidebar(replace: Bool = false)
 	{
-		findSidebarItem.isCollapsed = false
-		splitViewController.view.layoutSubtreeIfNeeded()
-		toolbarController.updatePanelAlignment()
+		setSidebarCollapsed(findSidebarItem, collapsed: false)
 		findSidebarController.focus(replace: replace)
 	}
 
@@ -121,8 +324,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 	@IBAction func toggleSidebar(_ sender: Any?)
 	{
 		guard let sidebar = splitViewController.splitViewItems.first else { return }
-		sidebar.isCollapsed.toggle()
-		splitViewController.view.layoutSubtreeIfNeeded()
+		setSidebarCollapsed(sidebar, collapsed: !sidebar.isCollapsed)
 	}
 
 	func showEditor(_ editor: EditorViewController)
@@ -148,9 +350,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 	{
 		let theme = Preferences.instance.editorTheme
 		let name: NSAppearance.Name = theme.editorBackground.isDarkColor ? .darkAqua : .aqua
+		filesSidebarController.fileIconIsLight = name == .aqua
+		editorPanelController.fileIconIsLight = name == .aqua
 		if window?.appearance?.name != name { window?.appearance = NSAppearance(named: name) }
 		window?.backgroundColor = .clear
 		editorPanelController.cardView.backgroundColor = theme.editorBackground
+		editorPanelController.cardView.applyResolvedCornerRadius()
 		editorPanelController.cardView.needsDisplay = true
 	}
 

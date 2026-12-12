@@ -24,6 +24,63 @@ import Cocoa
 class BackgroundView: NSView
 {
 	@objc var backgroundColor: NSColor = NSColor.clear
+	var matchesContainerCornerRadius: Bool = false {
+		didSet {
+			guard matchesContainerCornerRadius != oldValue else { return }
+			if #available(macOS 27.0, *) {
+				invalidateCornerConfiguration()
+			}
+			applyResolvedCornerRadius()
+		}
+	}
+
+	@available(macOS 27.0, *)
+	override var cornerConfiguration: NSViewCornerConfiguration?
+	{
+		guard matchesContainerCornerRadius else { return super.cornerConfiguration }
+		return .uniformCorners(radius: .containerConcentric(10))
+	}
+
+	@available(macOS 27.0, *)
+	override func viewDidChangeEffectiveCornerRadii()
+	{
+		super.viewDidChangeEffectiveCornerRadii()
+		applyResolvedCornerRadius()
+	}
+
+	override func viewDidMoveToWindow()
+	{
+		super.viewDidMoveToWindow()
+		applyResolvedCornerRadius()
+	}
+
+	override func layout()
+	{
+		super.layout()
+		if matchesContainerCornerRadius {
+			applyResolvedCornerRadius()
+		}
+	}
+
+	func applyResolvedCornerRadius()
+	{
+		guard matchesContainerCornerRadius else { return }
+		wantsLayer = true
+		layer?.cornerCurve = .continuous
+		layer?.masksToBounds = true
+		if #available(macOS 27.0, *), let radii = effectiveCornerRadii {
+			let resolved = max(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight)
+			if resolved > 0 {
+				layer?.cornerRadius = resolved
+				return
+			}
+		}
+		if #available(macOS 26.0, *) {
+			layer?.cornerRadius = 16
+		} else {
+			layer?.cornerRadius = 10
+		}
+	}
 
 	override var isOpaque: Bool
 	{
