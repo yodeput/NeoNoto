@@ -77,8 +77,8 @@ enum SettingsSearchIndex
 
 		// Appearance
 		.init("Appearance mode (Auto, Light, Dark)", pane: .appearance, keywords: ["theme", "system"]),
-		.init("Light code theme", pane: .appearance, keywords: ["theme", "github", "solarized", "one light"]),
-		.init("Dark code theme", pane: .appearance, keywords: ["theme", "dracula", "one dark", "monokai", "solarized"]),
+		.init("Light code theme", pane: .appearance, keywords: ["theme", "github", "one light", "solarized", "owl", "prism", "horizon"]),
+		.init("Dark code theme", pane: .appearance, keywords: ["theme", "github dark", "one dark", "solarized", "owl", "prism", "horizon"]),
 		.init("Customize & import themes", pane: .appearance, keywords: ["colors", "syntax", "export", "plist"]),
 
 		// Shortcuts

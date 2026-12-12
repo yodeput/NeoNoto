@@ -25,6 +25,8 @@ struct CodeThemeThumbnailItem: Identifiable
 		self.name = theme.name
 		if theme.name == "Light" || theme.name == "Dark" {
 			self.shortTitle = "Default"
+		} else if theme.name == "Light Owl" || theme.name == "Night Owl" {
+			self.shortTitle = "Owl"
 		} else {
 			self.shortTitle = theme.name
 				.replacingOccurrences(of: " Light", with: "")

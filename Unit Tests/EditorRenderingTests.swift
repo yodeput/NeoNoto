@@ -98,7 +98,7 @@ struct SyntaxColorTests
 
 	@Test @MainActor func presetsSurviveCustomizationAndExport() throws
 	{
-		#expect(ThemeCatalog.themes.count == 22)
+		#expect(ThemeCatalog.themes.count == 12)
 		for theme in ThemeCatalog.themes {
 			let name = try #require(theme.preferenceName)
 			let restored = try #require(ConcreteEditorTheme.getWithPreferenceName(name))

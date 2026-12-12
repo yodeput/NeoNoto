@@ -325,8 +325,8 @@ struct AppearanceSettingsView: View
 	@State private var renaming = false
 	@State private var customName = ""
 
-	private static let featuredLightOrder = ["Light", "GitHub", "One Light", "Solarized Light", "Horizon Bright"]
-	private static let featuredDarkOrder = ["Dark", "One Dark", "Dracula", "Solarized Dark", "GitHub Dark"]
+	private static let featuredLightOrder = ["Light", "GitHub", "One Light", "Solarized Light", "Light Owl", "Prism Light", "Horizon Bright"]
+	private static let featuredDarkOrder = ["Dark", "GitHub Dark", "One Dark", "Solarized Dark", "Night Owl", "Prism", "Horizon"]
 
 	var body: some View
 	{

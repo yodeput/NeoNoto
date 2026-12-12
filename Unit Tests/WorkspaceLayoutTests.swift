@@ -550,7 +550,7 @@ struct SettingsBehaviorTests
 		#expect(KeyboardShortcutCategory.filtered(by: "Minimap").flatMap(\.items).contains { $0.title == "Toggle Minimap" })
 		#expect(KeyboardShortcutCategory.filtered(by: "zzznomatch").isEmpty)
 		#expect(SettingsSearchIndex.search("minimap").contains { $0.pane == .editor })
-		#expect(SettingsSearchIndex.search("dracula").contains { $0.pane == .appearance })
+		#expect(SettingsSearchIndex.search("solarized").contains { $0.pane == .appearance })
 		#expect(SettingsSearchIndex.search("login").contains { $0.pane == .general })
 		if #available(macOS 13.0, *) {
 			#expect(controller.children.contains { $0 is NSHostingController<ShortcutsSettingsView> })
