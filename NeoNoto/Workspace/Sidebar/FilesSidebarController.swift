@@ -223,9 +223,10 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		}
 		let document: Document?
 		let name: String
+		let fileURL: URL?
 		switch entry {
-		case .document(let value): document = value; name = value.displayName
-		case .file(let url): document = openDocuments().first { $0.fileURL == url }; name = FileManager.default.displayName(atPath: url.path)
+		case .document(let value): document = value; name = value.displayName; fileURL = value.fileURL
+		case .file(let url): document = openDocuments().first { $0.fileURL == url }; name = FileManager.default.displayName(atPath: url.path); fileURL = url
 		case .recentHeader: return nil
 		}
 		let cell = FileRowView()
@@ -236,6 +237,7 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		label.lineBreakMode = .byTruncatingMiddle
 		label.font = .systemFont(ofSize: NSFont.systemFontSize)
 		cell.imageView = icon
+		cell.fileIconURL = fileURL
 		cell.textField = label
 		cell.toolTip = document?.fileURL?.path ?? name
 		let dirty = NSImageView()

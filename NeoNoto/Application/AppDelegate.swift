@@ -20,6 +20,7 @@
 //
 
 import Cocoa
+import Carbon
 import CCNPreferencesWindowController
 
 #if SPARKLE
@@ -32,7 +33,25 @@ let kNeoNotoErrorDomain = "com.neonoto.NeoNoto"
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate
 {
-	fileprivate let preferencesController = CCNPreferencesWindowController()
+	private var statusBarController: StatusBarController?
+	private var appearanceObservation: NSKeyValueObservation?
+	private var finishedLaunching = false
+	private var launchedAtLogin = false
+	private var isLoginLaunch: Bool {
+		launchedAtLogin = launchedAtLogin || Self.isLoginLaunch(event: NSAppleEventManager.shared().currentAppleEvent)
+		return launchedAtLogin
+	}
+
+	static func isLoginLaunch(event: NSAppleEventDescriptor?) -> Bool
+	{
+		return event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?
+			.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+			|| event?.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsLogInItem)) != nil
+	}
+	private var startsInMenuBar: Bool {
+		isLoginLaunch && !Preferences.instance.showsEditorAtLogin
+	}
+	fileprivate lazy var preferencesController = SettingsWindowController()
 	private(set) var workspaceWindowController: WorkspaceWindowController?
 	fileprivate let aboutWindowController = TRexAboutWindowController(windowNibName: "PFAboutWindow")
 	#if SPARKLE
@@ -101,13 +120,21 @@ class AppDelegate: NSObject, NSApplicationDelegate
 	func applicationDidFinishLaunching(_ aNotification: Notification)
 	{
 		// Insert code here to initialize your application
+		statusBarController = StatusBarController()
 		makePreferencesController()
 		makeAboutWindow()
 
 		updateInfoBarModeMenuItems()
 
 		Preferences.instance.addObserver(self, forKeyPath: "infoBarMode", options: .new, context: nil)
-		if DocumentSession.shared.activeDocument == nil { showWorkspaceWindow() }
+		appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { _, _ in
+			if Preferences.instance.followsSystemAppearance { Preferences.instance.refreshAutomaticTheme() }
+		}
+		if startsInMenuBar {
+			statusBarController?.workspaceVisibilityChanged(isVisible: false)
+			NSApp.setActivationPolicy(.accessory)
+		} else if DocumentSession.shared.activeDocument == nil { showWorkspaceWindow() }
+		finishedLaunching = true
 	}
 
 	func applicationWillTerminate(_ aNotification: Notification)
@@ -129,17 +156,32 @@ class AppDelegate: NSObject, NSApplicationDelegate
 
 	func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool
 	{
-		showWorkspaceWindow()
+		if finishedLaunching || !startsInMenuBar { showWorkspaceWindow() }
 		return false
 	}
 
+	func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
 	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
 	{
+		if !finishedLaunching && startsInMenuBar { return false }
 		if !flag {
 			showWorkspaceWindow()
 			return false
 		}
 		return true
+	}
+
+	func workspaceDidClose()
+	{
+		statusBarController?.workspaceVisibilityChanged(isVisible: false)
+		NSApp.setActivationPolicy(.accessory)
+	}
+
+	func workspaceWillOpen()
+	{
+		NSApp.setActivationPolicy(.regular)
+		statusBarController?.workspaceVisibilityChanged(isVisible: true)
 	}
 
 	private func showWorkspaceWindow()
@@ -184,32 +226,7 @@ class AppDelegate: NSObject, NSApplicationDelegate
 
 	private func makePreferencesController()
 	{
-		preferencesController.centerToolbarItems = true
-		
-		let types: [PreferencesController.Type] = [
-			GeneralPreferencesController.self,
-			EditorPreferencesViewController.self,
-			ThemePreferencesController.self
-		]
-
-		if let window = preferencesController.window
-		{
-			let controllers: [PreferencesController] = types.reduce([])
-			{
-				(controllers, controllerType) -> [PreferencesController] in
-
-				if let controller = controllerType.make(preferencesWindow: window)
-				{
-					return controllers + [controller]
-				}
-				else
-				{
-					return controllers
-				}
-			}
-
-			preferencesController.setPreferencesViewControllers(controllers)
-		}
+		_ = preferencesController
 	}
 }
 
@@ -231,7 +248,7 @@ extension AppDelegate
 
 	@IBAction func showAboutWindow(_ sender: Any)
 	{
-		aboutWindowController.showWindow(sender)
+		preferencesController.showAboutPage()
 	}
 
 	@IBAction func increaseFontSize(_ sender: Any)

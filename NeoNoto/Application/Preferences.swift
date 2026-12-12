@@ -23,6 +23,7 @@ import Cocoa
 
 @objc class Preferences: UserDefaults
 {
+	private static let PreferenceGeneralShowMenuBarIcon = "PreferenceGeneralShowMenuBarIcon"
 	private static let PreferenceGeneralDoubleEscToLeaveFullScreen = "PreferenceGeneralDoubleEscToLeaveFullScreen"
 
 	private static let PreferenceEditorFontName = "PreferenceEditorFontName"
@@ -53,8 +54,13 @@ import Cocoa
 
 	private static var sharedInstance: Preferences! = nil
 
+	private static let expandedPreferenceKeys = [
+		"showsEditorAtLogin", "restoresDrafts", "remembersWindowFrame", "wrapsLines", "editorLineSpacing", "editorMargin",
+		"highlightsCurrentLine", "pageGuideColumn", "followsSystemAppearance", "lightThemeName", "darkThemeName"
+	]
+
 	private static let allPreferences = [
-		PreferenceGeneralDoubleEscToLeaveFullScreen, PreferenceEditorFontName, PreferenceEditorFontSize, PreferenceLineNumbersFontName,
+		PreferenceGeneralShowMenuBarIcon, PreferenceGeneralDoubleEscToLeaveFullScreen, PreferenceEditorFontName, PreferenceEditorFontSize, PreferenceLineNumbersFontName,
 		PreferenceLineNumbersFontSize, PreferenceEditorThemeName, PreferenceEditorInfoBarMode, PreferenceEditorShowLineNumbers,
 		PreferenceEditorSmartSubstitutions, PreferenceEditorSpellingChecker, PreferenceEditorUseSpacesForTabs, PreferenceEditorTabSize,
 		PreferenceEditorCountsWhitespaces, PreferenceEditorShowsInvisibles, PreferenceEditorKeepIndentOnNewLines,
@@ -65,9 +71,9 @@ import Cocoa
 	private static let allDynamicProperties = [
 		"editorFont", "lineNumbersFont", "editorThemeName", "smartSubstitutionsOn", "spellingCheckerOn", "useSpacesForTabs", "tabSize",
 		"infoBarMode", "countWhitespacesInTotalCharacters", "showsInvisibles", "keepIndentationOnNewLines", "autoshowLineNumbers",
-		"doubleEscToLeaveFullScreen", "printWrapContents", "printShowDate", "printShowFileName", "printShowPageNumber",
+		"showsMenuBarIcon", "doubleEscToLeaveFullScreen", "printWrapContents", "printShowDate", "printShowFileName", "printShowPageNumber",
 		"printHideLineNumbers", "printUseCustomTheme", "printThemeName"
-	]
+	] + expandedPreferenceKeys
 
 	@objc static var instance: Preferences
 	{
@@ -98,7 +104,7 @@ import Cocoa
 		(_editorTheme as? ConcreteEditorTheme)?.willDeallocate = true
 		_editorTheme = nil
 
-		Preferences.allPreferences.forEach({ removeObject(forKey: $0) })
+		(Preferences.allPreferences + Preferences.expandedPreferenceKeys).forEach({ removeObject(forKey: $0) })
 
 		Preferences.allDynamicProperties.forEach({ didChangeValue(forKey: $0) })
 	}
@@ -222,6 +228,7 @@ import Cocoa
 	{
 		get
 		{
+			if followsSystemAppearance { return systemIsDark ? darkThemeName : lightThemeName }
 			if let themeName = string(forKey: Preferences.PreferenceEditorThemeName)
 			{
 				return themeName
@@ -234,6 +241,9 @@ import Cocoa
 
 		set
 		{
+			if followsSystemAppearance {
+				set(newValue, forKey: systemIsDark ? "darkThemeName" : "lightThemeName")
+			}
 			set(newValue, forKey: Preferences.PreferenceEditorThemeName)
 			synchronize()
 		}
@@ -315,7 +325,92 @@ import Cocoa
 		set { set(newValue, forKey: Preferences.PreferenceEditorShowLineNumbers) }
 	}
 
+	@objc dynamic var showsEditorAtLogin: Bool
+	{
+		get { object(forKey: "showsEditorAtLogin") as? Bool ?? true }
+		set { set(newValue, forKey: "showsEditorAtLogin") }
+	}
+
+	@objc dynamic var restoresDrafts: Bool
+	{
+		get { object(forKey: "restoresDrafts") as? Bool ?? true }
+		set { set(newValue, forKey: "restoresDrafts") }
+	}
+
+	@objc dynamic var remembersWindowFrame: Bool
+	{
+		get { object(forKey: "remembersWindowFrame") as? Bool ?? true }
+		set { set(newValue, forKey: "remembersWindowFrame") }
+	}
+
+	@objc dynamic var wrapsLines: Bool
+	{
+		get { object(forKey: "wrapsLines") as? Bool ?? true }
+		set { set(newValue, forKey: "wrapsLines") }
+	}
+
+	@objc dynamic var editorLineSpacing: Int
+	{
+		get { min(24, max(0, integer(forKey: "editorLineSpacing"))) }
+		set { set(min(24, max(0, newValue)), forKey: "editorLineSpacing") }
+	}
+
+	@objc dynamic var editorMargin: Int
+	{
+		get { min(80, max(0, object(forKey: "editorMargin") as? Int ?? 0)) }
+		set { set(min(80, max(0, newValue)), forKey: "editorMargin") }
+	}
+
+	@objc dynamic var highlightsCurrentLine: Bool
+	{
+		get { bool(forKey: "highlightsCurrentLine") }
+		set { set(newValue, forKey: "highlightsCurrentLine") }
+	}
+
+	@objc dynamic var pageGuideColumn: Int
+	{
+		get { min(240, max(0, integer(forKey: "pageGuideColumn"))) }
+		set { set(min(240, max(0, newValue)), forKey: "pageGuideColumn") }
+	}
+
+	@objc dynamic var followsSystemAppearance: Bool
+	{
+		get { bool(forKey: "followsSystemAppearance") }
+		set { set(newValue, forKey: "followsSystemAppearance"); refreshAutomaticTheme() }
+	}
+
+	@objc dynamic var lightThemeName: String
+	{
+		get { string(forKey: "lightThemeName") ?? LightEditorTheme().preferenceName! }
+		set { set(newValue, forKey: "lightThemeName"); refreshAutomaticTheme() }
+	}
+
+	@objc dynamic var darkThemeName: String
+	{
+		get { string(forKey: "darkThemeName") ?? DarkEditorTheme().preferenceName! }
+		set { set(newValue, forKey: "darkThemeName"); refreshAutomaticTheme() }
+	}
+
+	private var systemIsDark: Bool
+	{
+		NSApp?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+	}
+
+	func refreshAutomaticTheme()
+	{
+		willChangeValue(forKey: "editorThemeName")
+		(_editorTheme as? ConcreteEditorTheme)?.willDeallocate = true
+		_editorTheme = nil
+		didChangeValue(forKey: "editorThemeName")
+	}
+
 	// General Settings
+
+	@objc dynamic var showsMenuBarIcon: Bool
+	{
+		get { return object(forKey: Preferences.PreferenceGeneralShowMenuBarIcon) as? Bool ?? true }
+		set { set(newValue, forKey: Preferences.PreferenceGeneralShowMenuBarIcon) }
+	}
 
 	@objc dynamic var doubleEscToLeaveFullScreen: Bool
 	{

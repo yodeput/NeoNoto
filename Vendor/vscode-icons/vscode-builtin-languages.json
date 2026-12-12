@@ -1,0 +1,1315 @@
+{
+  "source": "https://github.com/microsoft/vscode/tree/b761d86e2cfb74b72d397567fe525000887c1e76/extensions",
+  "languages": [
+    {
+      "id": "bat",
+      "extensions": [
+        ".bat",
+        ".cmd"
+      ],
+      "aliases": [
+        "Batch",
+        "bat"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "clojure",
+      "aliases": [
+        "Clojure",
+        "clojure"
+      ],
+      "extensions": [
+        ".clj",
+        ".cljs",
+        ".cljc",
+        ".cljx",
+        ".clojure",
+        ".edn"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "coffeescript",
+      "extensions": [
+        ".coffee",
+        ".cson",
+        ".iced"
+      ],
+      "aliases": [
+        "CoffeeScript",
+        "coffeescript",
+        "coffee"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "jsonc",
+      "extensions": [
+        ".code-workspace",
+        "language-configuration.json",
+        "icon-theme.json",
+        "color-theme.json"
+      ],
+      "filenames": [
+        "settings.json",
+        "launch.json",
+        "tasks.json",
+        "mcp.json",
+        "keybindings.json",
+        "extensions.json",
+        "argv.json",
+        "profiles.json",
+        "devcontainer.json",
+        ".devcontainer.json"
+      ]
+    },
+    {
+      "id": "json",
+      "extensions": [
+        ".code-profile"
+      ]
+    },
+    {
+      "id": "ignore",
+      "filenamePatterns": [
+        ".copilotignore"
+      ],
+      "aliases": []
+    },
+    {
+      "id": "markdown",
+      "extensions": [
+        ".copilotmd"
+      ]
+    },
+    {
+      "id": "c",
+      "extensions": [
+        ".c",
+        ".i"
+      ],
+      "aliases": [
+        "C",
+        "c"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "cpp",
+      "extensions": [
+        ".cpp",
+        ".cppm",
+        ".cc",
+        ".ccm",
+        ".cxx",
+        ".cxxm",
+        ".c++",
+        ".c++m",
+        ".hpp",
+        ".hh",
+        ".hxx",
+        ".h++",
+        ".h",
+        ".ii",
+        ".ino",
+        ".inl",
+        ".ipp",
+        ".ixx",
+        ".mpp",
+        ".mxx",
+        ".tpp",
+        ".txx",
+        ".hpp.in",
+        ".h.in"
+      ],
+      "aliases": [
+        "C++",
+        "Cpp",
+        "cpp"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "cuda-cpp",
+      "extensions": [
+        ".cu",
+        ".cuh"
+      ],
+      "aliases": [
+        "CUDA C++"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "csharp",
+      "extensions": [
+        ".cs",
+        ".csx",
+        ".cake"
+      ],
+      "aliases": [
+        "C#",
+        "csharp"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "css",
+      "aliases": [
+        "CSS",
+        "css"
+      ],
+      "extensions": [
+        ".css"
+      ],
+      "mimetypes": [
+        "text/css"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "dart",
+      "extensions": [
+        ".dart"
+      ],
+      "aliases": [
+        "Dart"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "diff",
+      "aliases": [
+        "Diff",
+        "diff"
+      ],
+      "extensions": [
+        ".diff",
+        ".patch",
+        ".rej"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "dockerfile",
+      "extensions": [
+        ".dockerfile",
+        ".containerfile"
+      ],
+      "filenames": [
+        "Dockerfile",
+        "Containerfile"
+      ],
+      "filenamePatterns": [
+        "Dockerfile.*",
+        "Containerfile.*"
+      ],
+      "aliases": [
+        "Docker",
+        "Dockerfile",
+        "Containerfile"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "dotenv",
+      "extensions": [
+        ".env"
+      ],
+      "filenames": [
+        ".env",
+        ".flaskenv",
+        "user-dirs.dirs"
+      ],
+      "filenamePatterns": [
+        ".env.*"
+      ],
+      "aliases": [
+        "Dotenv"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "ignore",
+      "filenames": [
+        ".vscodeignore"
+      ]
+    },
+    {
+      "id": "fsharp",
+      "extensions": [
+        ".fs",
+        ".fsi",
+        ".fsx",
+        ".fsscript"
+      ],
+      "aliases": [
+        "F#",
+        "FSharp",
+        "fsharp"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "git-commit",
+      "aliases": [
+        "Git Commit Message",
+        "git-commit"
+      ],
+      "filenames": [
+        "COMMIT_EDITMSG",
+        "MERGE_MSG"
+      ],
+      "configuration": "./languages/git-commit.language-configuration.json"
+    },
+    {
+      "id": "git-rebase",
+      "aliases": [
+        "Git Rebase Message",
+        "git-rebase"
+      ],
+      "filenames": [
+        "git-rebase-todo"
+      ],
+      "filenamePatterns": [
+        "**/rebase-merge/done"
+      ],
+      "configuration": "./languages/git-rebase.language-configuration.json"
+    },
+    {
+      "id": "ignore",
+      "aliases": [
+        "Ignore",
+        "ignore"
+      ],
+      "extensions": [
+        ".gitignore_global",
+        ".gitignore",
+        ".git-blame-ignore-revs"
+      ],
+      "configuration": "./languages/ignore.language-configuration.json"
+    },
+    {
+      "id": "go",
+      "extensions": [
+        ".go"
+      ],
+      "aliases": [
+        "Go"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "groovy",
+      "aliases": [
+        "Groovy",
+        "groovy"
+      ],
+      "extensions": [
+        ".groovy",
+        ".gvy",
+        ".gradle",
+        ".jenkinsfile",
+        ".nf"
+      ],
+      "filenames": [
+        "Jenkinsfile"
+      ],
+      "filenamePatterns": [
+        "Jenkinsfile*"
+      ],
+      "firstLine": "^#!.*\\bgroovy\\b",
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "handlebars",
+      "extensions": [
+        ".handlebars",
+        ".hbs",
+        ".hjs"
+      ],
+      "aliases": [
+        "Handlebars",
+        "handlebars"
+      ],
+      "mimetypes": [
+        "text/x-handlebars-template"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "hlsl",
+      "extensions": [
+        ".hlsl",
+        ".hlsli",
+        ".fx",
+        ".fxh",
+        ".vsh",
+        ".psh",
+        ".cginc",
+        ".compute"
+      ],
+      "aliases": [
+        "HLSL",
+        "hlsl"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "html",
+      "extensions": [
+        ".html",
+        ".htm",
+        ".shtml",
+        ".xhtml",
+        ".xht",
+        ".mdoc",
+        ".jsp",
+        ".asp",
+        ".aspx",
+        ".jshtm",
+        ".volt",
+        ".ejs",
+        ".rhtml"
+      ],
+      "aliases": [
+        "HTML",
+        "htm",
+        "html",
+        "xhtml"
+      ],
+      "mimetypes": [
+        "text/html",
+        "text/x-jshtm",
+        "text/template",
+        "text/ng-template",
+        "application/xhtml+xml"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "ini",
+      "extensions": [
+        ".ini"
+      ],
+      "aliases": [
+        "Ini",
+        "ini"
+      ],
+      "configuration": "./ini.language-configuration.json"
+    },
+    {
+      "id": "properties",
+      "extensions": [
+        ".conf",
+        ".properties",
+        ".cfg",
+        ".directory",
+        ".gitattributes",
+        ".gitconfig",
+        ".gitmodules",
+        ".editorconfig",
+        ".repo"
+      ],
+      "filenames": [
+        "gitconfig"
+      ],
+      "filenamePatterns": [
+        "**/.config/git/config",
+        "**/.git/config"
+      ],
+      "aliases": [
+        "Properties",
+        "properties"
+      ],
+      "configuration": "./properties.language-configuration.json"
+    },
+    {
+      "id": "java",
+      "extensions": [
+        ".java",
+        ".jav"
+      ],
+      "aliases": [
+        "Java",
+        "java"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "javascriptreact",
+      "aliases": [
+        "JavaScript JSX",
+        "JavaScript React",
+        "jsx"
+      ],
+      "extensions": [
+        ".jsx"
+      ],
+      "configuration": "./javascript-language-configuration.json"
+    },
+    {
+      "id": "javascript",
+      "aliases": [
+        "JavaScript",
+        "javascript",
+        "js"
+      ],
+      "extensions": [
+        ".js",
+        ".es6",
+        ".mjs",
+        ".cjs",
+        ".pac"
+      ],
+      "filenames": [
+        "jakefile"
+      ],
+      "firstLine": "^#!.*\\bnode",
+      "mimetypes": [
+        "text/javascript"
+      ],
+      "configuration": "./javascript-language-configuration.json"
+    },
+    {
+      "id": "jsx-tags",
+      "aliases": [],
+      "configuration": "./tags-language-configuration.json"
+    },
+    {
+      "id": "json",
+      "aliases": [
+        "JSON",
+        "json"
+      ],
+      "extensions": [
+        ".json",
+        ".bowerrc",
+        ".jscsrc",
+        ".webmanifest",
+        ".js.map",
+        ".css.map",
+        ".ts.map",
+        ".har",
+        ".jslintrc",
+        ".jsonld",
+        ".geojson",
+        ".ipynb",
+        ".vuerc"
+      ],
+      "filenames": [
+        "composer.lock",
+        ".watchmanconfig"
+      ],
+      "mimetypes": [
+        "application/json",
+        "application/manifest+json"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "jsonc",
+      "aliases": [
+        "JSON with Comments"
+      ],
+      "extensions": [
+        ".jsonc",
+        ".eslintrc",
+        ".eslintrc.json",
+        ".jsfmtrc",
+        ".jshintrc",
+        ".swcrc",
+        ".hintrc",
+        ".babelrc",
+        ".toolset.jsonc"
+      ],
+      "filenames": [
+        "babel.config.json",
+        "bun.lock",
+        ".babelrc.json",
+        ".ember-cli",
+        "typedoc.json"
+      ],
+      "filenamePatterns": [
+        "**/.github/hooks/*.json"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "jsonl",
+      "aliases": [
+        "JSON Lines"
+      ],
+      "extensions": [
+        ".jsonl",
+        ".ndjson"
+      ],
+      "filenames": [],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "snippets",
+      "aliases": [
+        "Code Snippets"
+      ],
+      "extensions": [
+        ".code-snippets"
+      ],
+      "filenamePatterns": [
+        "**/User/snippets/*.json",
+        "**/User/profiles/*/snippets/*.json",
+        "**/snippets*.json"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "julia",
+      "aliases": [
+        "Julia",
+        "julia"
+      ],
+      "extensions": [
+        ".jl"
+      ],
+      "firstLine": "^#!\\s*/.*\\bjulia[0-9.-]*\\b",
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "juliamarkdown",
+      "aliases": [
+        "Julia Markdown",
+        "juliamarkdown"
+      ],
+      "extensions": [
+        ".jmd"
+      ]
+    },
+    {
+      "id": "tex",
+      "aliases": [
+        "TeX",
+        "tex"
+      ],
+      "extensions": [
+        ".sty",
+        ".cls",
+        ".bbx",
+        ".cbx"
+      ],
+      "configuration": "latex-language-configuration.json"
+    },
+    {
+      "id": "latex",
+      "aliases": [
+        "LaTeX",
+        "latex"
+      ],
+      "extensions": [
+        ".tex",
+        ".ltx",
+        ".ctx"
+      ],
+      "configuration": "latex-language-configuration.json"
+    },
+    {
+      "id": "bibtex",
+      "aliases": [
+        "BibTeX",
+        "bibtex"
+      ],
+      "extensions": [
+        ".bib"
+      ]
+    },
+    {
+      "id": "cpp_embedded_latex",
+      "configuration": "latex-cpp-embedded-language-configuration.json",
+      "aliases": []
+    },
+    {
+      "id": "markdown_latex_combined",
+      "configuration": "markdown-latex-combined-language-configuration.json",
+      "aliases": []
+    },
+    {
+      "id": "less",
+      "aliases": [
+        "Less",
+        "less"
+      ],
+      "extensions": [
+        ".less"
+      ],
+      "mimetypes": [
+        "text/x-less",
+        "text/less"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "log",
+      "extensions": [
+        ".log",
+        "*.log.?"
+      ],
+      "aliases": [
+        "Log"
+      ]
+    },
+    {
+      "id": "lua",
+      "extensions": [
+        ".lua"
+      ],
+      "aliases": [
+        "Lua",
+        "lua"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "makefile",
+      "aliases": [
+        "Makefile",
+        "makefile"
+      ],
+      "extensions": [
+        ".mak",
+        ".mk"
+      ],
+      "filenames": [
+        "Makefile",
+        "makefile",
+        "GNUmakefile",
+        "OCamlMakefile"
+      ],
+      "firstLine": "^#!\\s*/usr/bin/make",
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "markdown",
+      "aliases": [
+        "Markdown",
+        "markdown"
+      ],
+      "extensions": [
+        ".md",
+        ".mkd",
+        ".mkdn",
+        ".mdwn",
+        ".mdown",
+        ".markdown",
+        ".markdn",
+        ".mdtxt",
+        ".mdtext",
+        ".litcoffee",
+        ".ron",
+        ".ronn",
+        ".workbook"
+      ],
+      "filenamePatterns": [
+        "**/.cursor/**/*.mdc"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "markdown-math",
+      "aliases": []
+    },
+    {
+      "id": "ignore",
+      "extensions": [
+        ".npmignore"
+      ]
+    },
+    {
+      "id": "properties",
+      "extensions": [
+        ".npmrc"
+      ]
+    },
+    {
+      "id": "objective-c",
+      "extensions": [
+        ".m"
+      ],
+      "aliases": [
+        "Objective-C"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "objective-cpp",
+      "extensions": [
+        ".mm"
+      ],
+      "aliases": [
+        "Objective-C++"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "perl",
+      "aliases": [
+        "Perl",
+        "perl"
+      ],
+      "extensions": [
+        ".pl",
+        ".pm",
+        ".pod",
+        ".t",
+        ".PL",
+        ".psgi"
+      ],
+      "firstLine": "^#!.*\\bperl\\b",
+      "configuration": "./perl.language-configuration.json"
+    },
+    {
+      "id": "raku",
+      "aliases": [
+        "Raku",
+        "Perl6",
+        "perl6"
+      ],
+      "extensions": [
+        ".raku",
+        ".rakumod",
+        ".rakutest",
+        ".rakudoc",
+        ".nqp",
+        ".p6",
+        ".pl6",
+        ".pm6"
+      ],
+      "firstLine": "(^#!.*\\bperl6\\b)|use\\s+v6|raku|=begin\\spod|my\\sclass",
+      "configuration": "./perl6.language-configuration.json"
+    },
+    {
+      "id": "php",
+      "extensions": [
+        ".php",
+        ".php4",
+        ".php5",
+        ".phtml",
+        ".ctp"
+      ],
+      "aliases": [
+        "PHP",
+        "php"
+      ],
+      "firstLine": "^#!\\s*/.*\\bphp\\b",
+      "mimetypes": [
+        "application/x-php"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "powershell",
+      "extensions": [
+        ".ps1",
+        ".psm1",
+        ".psd1",
+        ".pssc",
+        ".psrc"
+      ],
+      "aliases": [
+        "PowerShell",
+        "powershell",
+        "ps",
+        "ps1",
+        "pwsh"
+      ],
+      "firstLine": "^#!\\s*/.*\\bpwsh\\b",
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "prompt",
+      "aliases": [
+        "Prompt",
+        "prompt"
+      ],
+      "extensions": [
+        ".prompt.md"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "instructions",
+      "aliases": [
+        "Instructions",
+        "instructions"
+      ],
+      "extensions": [
+        ".instructions.md",
+        "copilot-instructions.md"
+      ],
+      "filenamePatterns": [
+        "**/.claude/rules/**/*.md"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "chatagent",
+      "aliases": [
+        "Agent",
+        "chat agent"
+      ],
+      "extensions": [
+        ".agent.md",
+        ".chatmode.md"
+      ],
+      "filenamePatterns": [
+        "**/.github/agents/*.md",
+        "**/.claude/agents/*.md"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "skill",
+      "aliases": [
+        "Skill",
+        "skill"
+      ],
+      "filenames": [
+        "SKILL.md"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "jade",
+      "extensions": [
+        ".pug",
+        ".jade"
+      ],
+      "aliases": [
+        "Pug",
+        "Jade",
+        "jade"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "python",
+      "extensions": [
+        ".py",
+        ".rpy",
+        ".pyw",
+        ".cpy",
+        ".gyp",
+        ".gypi",
+        ".pyi",
+        ".ipy",
+        ".pyt"
+      ],
+      "aliases": [
+        "Python",
+        "py"
+      ],
+      "filenames": [
+        "SConstruct",
+        "SConscript"
+      ],
+      "firstLine": "^#!\\s*/?.*\\bpython[0-9.-]*\\b",
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "r",
+      "extensions": [
+        ".R",
+        ".Rhistory",
+        ".Rprofile",
+        ".rt"
+      ],
+      "aliases": [
+        "R",
+        "r"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "razor",
+      "extensions": [
+        ".cshtml",
+        ".razor"
+      ],
+      "aliases": [
+        "Razor",
+        "razor"
+      ],
+      "mimetypes": [
+        "text/x-cshtml"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "restructuredtext",
+      "aliases": [
+        "reStructuredText"
+      ],
+      "configuration": "./language-configuration.json",
+      "extensions": [
+        ".rst"
+      ]
+    },
+    {
+      "id": "ruby",
+      "extensions": [
+        ".rb",
+        ".rbx",
+        ".rjs",
+        ".gemspec",
+        ".rake",
+        ".ru",
+        ".erb",
+        ".podspec",
+        ".rbi"
+      ],
+      "filenames": [
+        "rakefile",
+        "gemfile",
+        "guardfile",
+        "podfile",
+        "capfile",
+        "cheffile",
+        "hobofile",
+        "vagrantfile",
+        "appraisals",
+        "rantfile",
+        "berksfile",
+        "berksfile.lock",
+        "thorfile",
+        "puppetfile",
+        "dangerfile",
+        "brewfile",
+        "fastfile",
+        "appfile",
+        "deliverfile",
+        "matchfile",
+        "scanfile",
+        "snapfile",
+        "gymfile"
+      ],
+      "aliases": [
+        "Ruby",
+        "rb"
+      ],
+      "firstLine": "^#!\\s*/.*\\bruby\\b",
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "rust",
+      "extensions": [
+        ".rs"
+      ],
+      "aliases": [
+        "Rust",
+        "rust"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "scss",
+      "aliases": [
+        "SCSS",
+        "scss"
+      ],
+      "extensions": [
+        ".scss"
+      ],
+      "mimetypes": [
+        "text/x-scss",
+        "text/scss"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "search-result",
+      "extensions": [
+        ".code-search"
+      ],
+      "aliases": [
+        "Search Result"
+      ]
+    },
+    {
+      "id": "shaderlab",
+      "extensions": [
+        ".shader"
+      ],
+      "aliases": [
+        "ShaderLab",
+        "shaderlab"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "shellscript",
+      "aliases": [
+        "Shell Script",
+        "shellscript",
+        "bash",
+        "fish",
+        "sh",
+        "zsh",
+        "ksh",
+        "csh"
+      ],
+      "extensions": [
+        ".sh",
+        ".bash",
+        ".bashrc",
+        ".bash_aliases",
+        ".bash_profile",
+        ".bash_login",
+        ".ebuild",
+        ".eclass",
+        ".profile",
+        ".bash_logout",
+        ".xprofile",
+        ".xsession",
+        ".xsessionrc",
+        ".Xsession",
+        ".zsh",
+        ".zshrc",
+        ".zprofile",
+        ".zlogin",
+        ".zlogout",
+        ".zshenv",
+        ".zsh-theme",
+        ".fish",
+        ".ksh",
+        ".csh",
+        ".cshrc",
+        ".tcshrc",
+        ".yashrc",
+        ".yash_profile"
+      ],
+      "filenames": [
+        "APKBUILD",
+        "PKGBUILD",
+        ".envrc",
+        ".hushlogin",
+        "zshrc",
+        "zshenv",
+        "zlogin",
+        "zprofile",
+        "zlogout",
+        "bashrc_Apple_Terminal",
+        "zshrc_Apple_Terminal"
+      ],
+      "firstLine": "^#!.*\\b(bash|fish|zsh|sh|ksh|dtksh|pdksh|mksh|ash|dash|yash|sh|csh|jcsh|tcsh|itcsh).*|^#\\s*-\\*-[^*]*mode:\\s*shell-script[^*]*-\\*-",
+      "configuration": "./language-configuration.json",
+      "mimetypes": [
+        "text/x-shellscript"
+      ]
+    },
+    {
+      "id": "sql",
+      "extensions": [
+        ".sql",
+        ".dsql"
+      ],
+      "aliases": [
+        "MS SQL",
+        "T-SQL"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "swift",
+      "aliases": [
+        "Swift",
+        "swift"
+      ],
+      "extensions": [
+        ".swift"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "typescript",
+      "aliases": [
+        "TypeScript",
+        "ts",
+        "typescript"
+      ],
+      "extensions": [
+        ".ts",
+        ".cts",
+        ".mts"
+      ],
+      "firstLine": "^#!.*\\b(deno|bun|ts-node)\\b",
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "typescriptreact",
+      "aliases": [
+        "TypeScript JSX",
+        "TypeScript React",
+        "tsx"
+      ],
+      "extensions": [
+        ".tsx"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "jsonc",
+      "filenames": [
+        "tsconfig.json",
+        "jsconfig.json"
+      ],
+      "filenamePatterns": [
+        "tsconfig.*.json",
+        "jsconfig.*.json",
+        "tsconfig-*.json",
+        "jsconfig-*.json"
+      ]
+    },
+    {
+      "id": "json",
+      "extensions": [
+        ".tsbuildinfo"
+      ]
+    },
+    {
+      "id": "vb",
+      "extensions": [
+        ".vb",
+        ".brs",
+        ".vbs",
+        ".bas",
+        ".vba"
+      ],
+      "aliases": [
+        "Visual Basic",
+        "vb"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "xml",
+      "extensions": [
+        ".xml",
+        ".xsd",
+        ".ascx",
+        ".atom",
+        ".axml",
+        ".axaml",
+        ".bpmn",
+        ".cpt",
+        ".csl",
+        ".csproj",
+        ".csproj.user",
+        ".dita",
+        ".ditamap",
+        ".dtd",
+        ".ent",
+        ".mod",
+        ".dtml",
+        ".fsproj",
+        ".fxml",
+        ".iml",
+        ".isml",
+        ".jmx",
+        ".launch",
+        ".menu",
+        ".mxml",
+        ".nuspec",
+        ".opml",
+        ".owl",
+        ".proj",
+        ".props",
+        ".pt",
+        ".publishsettings",
+        ".pubxml",
+        ".pubxml.user",
+        ".rbxlx",
+        ".rbxmx",
+        ".rdf",
+        ".rng",
+        ".rss",
+        ".shproj",
+        ".slnx",
+        ".storyboard",
+        ".svg",
+        ".targets",
+        ".tld",
+        ".tmx",
+        ".vbproj",
+        ".vbproj.user",
+        ".vcxproj",
+        ".vcxproj.filters",
+        ".wixproj",
+        ".wsdl",
+        ".wxi",
+        ".wxl",
+        ".wxs",
+        ".xaml",
+        ".xbl",
+        ".xib",
+        ".xlf",
+        ".xliff",
+        ".xpdl",
+        ".xul",
+        ".xoml"
+      ],
+      "firstLine": "(\\<\\?xml.*)|(\\<svg)|(\\<\\!doctype\\s+svg)",
+      "aliases": [
+        "XML",
+        "xml"
+      ],
+      "configuration": "./xml.language-configuration.json"
+    },
+    {
+      "id": "xsl",
+      "extensions": [
+        ".xsl",
+        ".xslt"
+      ],
+      "aliases": [
+        "XSL",
+        "xsl"
+      ],
+      "configuration": "./xsl.language-configuration.json"
+    },
+    {
+      "id": "dockercompose",
+      "aliases": [
+        "Compose",
+        "compose"
+      ],
+      "filenamePatterns": [
+        "compose.yml",
+        "compose.yaml",
+        "compose.*.yml",
+        "compose.*.yaml",
+        "*docker*compose*.yml",
+        "*docker*compose*.yaml"
+      ],
+      "configuration": "./language-configuration.json"
+    },
+    {
+      "id": "yaml",
+      "aliases": [
+        "YAML",
+        "yaml"
+      ],
+      "extensions": [
+        ".yaml",
+        ".yml",
+        ".eyaml",
+        ".eyml",
+        ".cff",
+        ".yaml-tmlanguage",
+        ".yaml-tmpreferences",
+        ".yaml-tmtheme",
+        ".winget"
+      ],
+      "firstLine": "^#cloud-config",
+      "configuration": "./language-configuration.json"
+    }
+  ]
+}

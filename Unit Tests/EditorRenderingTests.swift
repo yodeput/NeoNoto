@@ -20,7 +20,114 @@
 //
 
 import XCTest
+import Testing
 @testable import NeoNoto
+
+@Suite("Syntax colors")
+struct SyntaxColorTests
+{
+	@Test(arguments: EditorLanguage.allCases.filter { $0 != .plainText })
+	func languageSamplesProduceValidTokens(_ language: EditorLanguage)
+	{
+		let sample = language.sample
+		let tokens = SyntaxHighlighter.tokens(in: sample, language: language)
+		#expect(!tokens.isEmpty)
+		for token in tokens {
+			#expect(token.range.location != NSNotFound)
+			#expect(NSMaxRange(token.range) <= sample.utf16.count)
+		}
+	}
+
+	@Test func commentsAndStringsProtectTheirContents()
+	{
+		let source = "// let fake = 42\nlet value = \"return 123\"\n"
+		let tokens = SyntaxHighlighter.tokens(in: source, language: .swift)
+		#expect(tokens.filter { $0.kind == .comment }.count == 1)
+		#expect(tokens.filter { $0.kind == .string }.count == 1)
+		#expect(tokens.filter { $0.kind == .keyword }.count == 1)
+		#expect(tokens.filter { $0.kind == .number }.isEmpty)
+		#expect(SyntaxHighlighter.tokens(in: source, language: .plainText).isEmpty)
+	}
+
+	@Test func detectionAndUnicodeRanges()
+	{
+		#expect(EditorLanguage.detect(url: URL(fileURLWithPath: "/tmp/NOTE.TSX")) == .typescript)
+		#expect(EditorLanguage.detect(url: URL(fileURLWithPath: "/tmp/notes.txt")) == .plainText)
+		#expect(EditorLanguage.detect(url: nil) == .plainText)
+		let source = "😀 let greeting = \"こんにちは\""
+		let tokens = SyntaxHighlighter.tokens(in: source, language: .swift)
+		#expect(tokens.first?.range.location == 3)
+		#expect(tokens.last.map { (source as NSString).substring(with: $0.range) } == "\"こんにちは\"")
+	}
+
+	@Test func commonExtensionsAndSpecialFilenames()
+	{
+		let examples: [(String, EditorLanguage)] = [
+			("main.go", .go), ("go.mod", .go), ("workflow.YML", .yaml), ("config.yaml", .yaml),
+			("lib.rs", .rust), ("Cargo.toml", .toml), ("query.sql", .sql), ("icon.svg", .xml),
+			("App.java", .java), ("main.c", .c), ("main.hpp", .cpp), ("App.cs", .csharp),
+			("App.mm", .objectiveC), ("index.php", .php), ("main.rb", .ruby), ("build.gradle.kts", .kotlin),
+			("app.dart", .dart), ("init.lua", .lua), ("script.pl", .perl), ("analysis.R", .r),
+			("main.scala", .scala), ("script.ps1", .powershell), ("Dockerfile", .dockerfile),
+			("Dockerfile.dev", .dockerfile), ("Makefile", .makefile), ("Gemfile", .ruby),
+			(".env.local", .ini), (".editorconfig", .ini), (".zshrc", .shell),
+			("change.patch", .diff), ("data.tsv", .csv), ("schema.gql", .graphql),
+			("service.proto", .protobuf), ("main.tf", .terraform), ("main.asm", .assembly),
+			("paper.tex", .latex), ("App.vue", .html), ("App.svelte", .html),
+			("style.scss", .css), ("settings.jsonc", .json), ("notes.txt", .plainText)
+		]
+		for (filename, language) in examples {
+			#expect(EditorLanguage.detect(url: URL(fileURLWithPath: "/tmp/" + filename)) == language)
+		}
+	}
+
+	@Test func configurationKeysCommentsAndCaseInsensitiveSQL()
+	{
+		let yaml = "# settings\nname: \"https://example.com\"\nenabled: true\nport: 8080"
+		let tokens = SyntaxHighlighter.tokens(in: yaml, language: .yaml)
+		#expect(tokens.filter { $0.kind == .comment }.count == 1)
+		#expect(tokens.filter { $0.kind == .type }.count == 3)
+		#expect(tokens.filter { $0.kind == .string }.count == 1)
+		let sql = SyntaxHighlighter.tokens(in: "select title FROM notes where count > 42 -- comment", language: .sql)
+		#expect(sql.filter { $0.kind == .keyword }.count == 3)
+		#expect(sql.filter { $0.kind == .comment }.count == 1)
+		let go = SyntaxHighlighter.tokens(in: "package main\nfunc main() { /* return false */ println(\"true\") }", language: .go)
+		#expect(go.filter { $0.kind == .keyword }.count == 2)
+		#expect(go.filter { $0.kind == .comment }.count == 1)
+	}
+
+	@Test @MainActor func presetsSurviveCustomizationAndExport() throws
+	{
+		#expect(ThemeCatalog.themes.count == 22)
+		for theme in ThemeCatalog.themes {
+			let name = try #require(theme.preferenceName)
+			let restored = try #require(ConcreteEditorTheme.getWithPreferenceName(name))
+			#expect(restored.syntaxPalette.serialized == theme.syntaxPalette.serialized)
+			let custom = UserEditorTheme(customizingTheme: theme)
+			let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("plist")
+			defer { try? FileManager.default.removeItem(at: url) }
+			custom.exportThemeTo(url: url)
+			let imported = try #require(UserEditorTheme(fromFile: url))
+			#expect(imported.syntaxPalette.serialized == theme.syntaxPalette.serialized)
+		}
+	}
+
+	@Test @MainActor func coloringDoesNotEditStorageAndPlainTextClearsColors() async throws
+	{
+		let editor = EditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+		editor.string = "let count = 42"
+		editor.syntaxLanguage = .swift
+		editor.configureSyntax(theme: DarkEditorTheme())
+		let before = try #require(editor.textStorage).copy() as? NSAttributedString
+		try await Task.sleep(nanoseconds: 400_000_000)
+		let layout = try #require(editor.layoutManager)
+		#expect(layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 0, effectiveRange: nil) != nil)
+		let original = try #require(before)
+		#expect(editor.textStorage?.isEqual(to: original) == true)
+		editor.syntaxLanguage = .plainText
+		#expect(layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 0, effectiveRange: nil) == nil)
+	}
+}
 
 @MainActor
 class EditorRenderingTests: XCTestCase

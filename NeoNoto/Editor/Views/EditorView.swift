@@ -24,6 +24,163 @@ import Carbon
 
 class EditorView: NSTextView
 {
+		override func performFindPanelAction(_ sender: Any?)
+		{
+			if let workspace = window?.windowController as? WorkspaceWindowController {
+				workspace.performWorkspaceFindAction(sender)
+			} else { super.performFindPanelAction(sender) }
+		}
+
+	var highlightsCurrentLine = false { didSet { needsDisplay = true } }
+	var pageGuideColumn = 0 { didSet { needsDisplay = true } }
+
+	override func drawBackground(in rect: NSRect)
+	{
+		let clip = rect.intersection(bounds)
+		guard !clip.isEmpty else { return }
+		super.drawBackground(in: clip)
+		NSGraphicsContext.saveGraphicsState()
+		defer { NSGraphicsContext.restoreGraphicsState() }
+		clip.clip()
+		if highlightsCurrentLine, selectedRange().length == 0, let layout = layoutManager, let container = textContainer {
+			layout.ensureLayout(for: container)
+			let length = (string as NSString).length
+			let location = min(selectedRange().location, length)
+			var line: NSRect
+			if location == length && !layout.extraLineFragmentRect.isEmpty {
+				line = layout.extraLineFragmentRect
+			} else if length > 0 {
+				let glyph = layout.glyphIndexForCharacter(at: min(location, length - 1))
+				line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+			} else { line = .zero }
+			if line.isEmpty {
+				line = NSRect(x: 0, y: 0, width: container.containerSize.width,
+					height: layout.defaultLineHeight(for: font ?? .systemFont(ofSize: 14)))
+			}
+			line.origin.y += textContainerOrigin.y
+			line.origin.x = clip.minX
+			line.size.width = clip.width
+			(textColor ?? NSColor.labelColor).withAlphaComponent(0.06).setFill()
+			line.intersection(clip).fill()
+		}
+		if pageGuideColumn > 0 {
+			let characterWidth = ("0" as NSString).size(withAttributes: [.font: font ?? NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)]).width
+			let x = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0) + CGFloat(pageGuideColumn) * characterWidth
+			NSColor.separatorColor.setFill()
+			NSRect(x: x, y: clip.minY, width: 1, height: clip.height).intersection(clip).fill()
+		}
+	}
+
+	var syntaxLanguage: EditorLanguage? { didSet { refreshSyntaxHighlighting() } }
+	var documentURL: URL? { didSet { refreshSyntaxHighlighting() } }
+	var effectiveLanguage: EditorLanguage { syntaxLanguage ?? EditorLanguage.detect(url: documentURL) }
+	private var syntaxRevision = 0
+	private var syntaxWork: DispatchWorkItem?
+	private var syntaxPalette: SyntaxPalette?
+	private static let syntaxQueue = DispatchQueue(label: "NeoNoto.syntax", qos: .userInitiated)
+
+	override func didChangeText()
+	{
+		super.didChangeText()
+		refreshSyntaxHighlighting()
+	}
+
+	func configureSyntax(theme: EditorTheme)
+	{
+		syntaxPalette = theme.syntaxPalette
+		insertionPointColor = theme.caretColor
+		selectedTextAttributes = [.backgroundColor: theme.selectionBackground, .foregroundColor: theme.editorForeground]
+		refreshSyntaxHighlighting()
+	}
+
+	func refreshSyntaxHighlighting()
+	{
+		syntaxRevision += 1
+		let revision = syntaxRevision
+		syntaxWork?.cancel()
+		guard let layout = layoutManager else { return }
+		let range = NSRange(location: 0, length: (string as NSString).length)
+		layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+		guard effectiveLanguage != .plainText, let palette = syntaxPalette,
+			range.length <= SyntaxHighlighter.maximumUTF16Length else { return }
+		// Swift's value snapshot is passed off-thread; AppKit stays on the main thread.
+		let snapshot = string
+		let language = effectiveLanguage
+		let work = DispatchWorkItem { [weak self] in
+			let tokens = SyntaxHighlighter.tokens(in: snapshot, language: language)
+			DispatchQueue.main.async { [weak self] in
+				guard let self = self, self.syntaxRevision == revision, let layout = self.layoutManager else { return }
+				for token in tokens {
+					layout.addTemporaryAttributes([.foregroundColor: token.kind.color(in: palette)], forCharacterRange: token.range)
+				}
+			}
+		}
+		syntaxWork = work
+		Self.syntaxQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
+	}
+
+	func languageMenu() -> NSMenu
+	{
+		let menu = NSMenu(title: "Language")
+		let automatic = NSMenuItem(title: "Automatic (\(EditorLanguage.detect(url: documentURL).rawValue))",
+			action: #selector(selectSyntaxLanguage(_:)), keyEquivalent: "")
+		automatic.target = self
+		automatic.tag = -1
+		automatic.state = syntaxLanguage == nil ? .on : .off
+		menu.addItem(automatic)
+		menu.addItem(.separator())
+		for (index, language) in EditorLanguage.allCases.enumerated() {
+			let item = NSMenuItem(title: language.rawValue, action: #selector(selectSyntaxLanguage(_:)), keyEquivalent: "")
+			item.target = self
+			item.tag = index
+			item.state = syntaxLanguage == language ? .on : .off
+			menu.addItem(item)
+		}
+		if string.utf16.count > SyntaxHighlighter.maximumUTF16Length {
+			menu.addItem(.separator())
+			let note = NSMenuItem(title: "Coloring paused for files over 1 million characters", action: nil, keyEquivalent: "")
+			note.isEnabled = false
+			menu.addItem(note)
+		}
+		return menu
+	}
+
+	@objc func chooseSyntaxLanguage(_ sender: Any?)
+	{
+		guard let window = window else { return }
+		let alert = NSAlert()
+		alert.messageText = "Document Language"
+		alert.informativeText = "Choose how to color this document. The file remains plain text."
+		let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26))
+		popup.addItem(withTitle: "Automatic")
+		popup.addItems(withTitles: EditorLanguage.allCases.map { $0.rawValue })
+		popup.selectItem(at: syntaxLanguage.flatMap { EditorLanguage.allCases.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
+		popup.setAccessibilityLabel("Document language")
+		alert.accessoryView = popup
+		alert.addButton(withTitle: "Apply")
+		alert.addButton(withTitle: "Cancel")
+		alert.beginSheetModal(for: window) { [weak self] response in
+			guard response == .alertFirstButtonReturn else { return }
+			let index = popup.indexOfSelectedItem - 1
+			self?.syntaxLanguage = EditorLanguage.allCases.indices.contains(index) ? EditorLanguage.allCases[index] : nil
+		}
+	}
+
+	@objc private func selectSyntaxLanguage(_ sender: NSMenuItem)
+	{
+		syntaxLanguage = EditorLanguage.allCases.indices.contains(sender.tag) ? EditorLanguage.allCases[sender.tag] : nil
+	}
+
+	override func menu(for event: NSEvent) -> NSMenu?
+	{
+		guard let menu = super.menu(for: event)?.copy() as? NSMenu else { return nil }
+		menu.addItem(.separator())
+		let language = NSMenuItem(title: "Language", action: nil, keyEquivalent: "")
+		language.submenu = languageMenu()
+		menu.addItem(language)
+		return menu
+	}
+
 	private var tabSize: UInt = 4
 
 	private var metricsTextStorage: MetricsTextStorage?
@@ -318,6 +475,7 @@ class EditorView: NSTextView
 
 		paragraphStyle.defaultTabInterval = CGFloat(width) * characterWidth.width
 		paragraphStyle.tabStops = []
+		paragraphStyle.lineSpacing = CGFloat(Preferences.instance.editorLineSpacing)
 
 		defaultParagraphStyle = paragraphStyle
 
@@ -328,9 +486,8 @@ class EditorView: NSTextView
 
 		let textString = self.string as NSString
 		let textRange = NSMakeRange(0, textString.length)
-		shouldChangeText(in: textRange, replacementString: nil)
-		textStorage?.setAttributes(typingAttributes, range: textRange)
-		didChangeText()
+		// Layout preferences must not register a text edit or disturb the document's undo history.
+		textStorage?.addAttribute(.paragraphStyle, value: paragraphStyle, range: textRange)
 	}
 }
 

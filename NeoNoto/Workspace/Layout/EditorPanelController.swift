@@ -7,6 +7,7 @@ final class EditorPanelController: NSViewController
 	let titleField = NSTextField(labelWithString: "NeoNoto")
 	let editedField = NSTextField(labelWithString: "")
 	var documentProvider: () -> Document? = { nil }
+	var layoutDidChange: (() -> Void)?
 	private var stateObservers: [NSObjectProtocol] = []
 	private var presentedController: NSViewController?
 	private var headerTopConstraint: NSLayoutConstraint?
@@ -98,6 +99,7 @@ final class EditorPanelController: NSViewController
 		let leading: CGFloat = sharesWindowControls && !needsSecondRow ? 168 : 16
 		if headerTopConstraint?.constant != top { headerTopConstraint?.constant = top }
 		if titleLeadingConstraint?.constant != leading { titleLeadingConstraint?.constant = leading }
+		layoutDidChange?()
 	}
 
 	func refreshHeader()

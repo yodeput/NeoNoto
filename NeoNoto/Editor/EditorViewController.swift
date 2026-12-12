@@ -66,13 +66,14 @@ class EditorViewController: NSViewController
 
 	private let observedPreferences = [
 			"editorFont", "editorThemeName", "smartSubstitutionsOn", "spellingCheckerOn", "tabSize", "useSpacesForTabs",
-			"infoBarMode", "countWhitespacesInTotalCharacters", "showsInvisibles", "keepIndentationOnNewLines"
+			"infoBarMode", "countWhitespacesInTotalCharacters", "showsInvisibles", "keepIndentationOnNewLines",
+			"wrapsLines", "editorLineSpacing", "editorMargin", "highlightsCurrentLine", "pageGuideColumn", "autoshowLineNumbers"
 	]
 
 	private var observedTheme: ConcreteEditorTheme?
 
 	private let observedThemeSettings = [
-			"editorBackground", "editorForeground", "lineNumbersBackground", "lineNumbersForeground", "willDeallocate"
+			"editorBackground", "editorForeground", "lineNumbersBackground", "lineNumbersForeground", "syntaxPaletteVersion", "willDeallocate"
 	]
 
 	var text: String
@@ -85,6 +86,7 @@ class EditorViewController: NSViewController
 		set
 		{
 			textView.string = newValue
+			textView.refreshSyntaxHighlighting()
 		}
 	}
 
@@ -98,6 +100,12 @@ class EditorViewController: NSViewController
 		}
 
 		textView.minSize = .zero
+		textView.documentURL = document.fileURL
+		if let menu = NSApp.mainMenu?.items.first(where: { $0.title == "View" })?.submenu,
+			!menu.items.contains(where: { $0.action == #selector(EditorView.chooseSyntaxLanguage(_:)) }) {
+			menu.addItem(.separator())
+			menu.addItem(NSMenuItem(title: "Document Language…", action: #selector(EditorView.chooseSyntaxLanguage(_:)), keyEquivalent: ""))
+		}
 
 		self.setupInfoBar()
 
@@ -110,6 +118,7 @@ class EditorViewController: NSViewController
 		updateEditorSpacesForTabsOption()
 		updateEditorKeepIndentsSetting()
 		setupThemeObserver()
+		updateEditorLayout()
 
 		textView.invisiblesLayoutManager?.editorLayoutManagerDataSource = self
 		textView.lineNumbersVisible = Preferences.instance.autoshowLineNumbers
@@ -324,6 +333,13 @@ class EditorViewController: NSViewController
 				updateEditorColors()
 				setupThemeObserver()
 
+			case .some("wrapsLines"), .some("editorLineSpacing"), .some("editorMargin"),
+				.some("highlightsCurrentLine"), .some("pageGuideColumn"):
+				updateEditorLayout()
+
+			case .some("autoshowLineNumbers"):
+				textView.lineNumbersVisible = Preferences.instance.autoshowLineNumbers
+
 			case .some("smartSubstitutionsOn"):
 				updateEditorSubstitutions()
 
@@ -371,7 +387,7 @@ class EditorViewController: NSViewController
 
 	private func updateEditorInsets()
 	{
-		textView.textContainerInset = NSSize(width: textView.textContainerInset.width, height: 10.0)
+		textView.textContainerInset = NSSize(width: CGFloat(Preferences.instance.editorMargin), height: 10.0)
 
 		if let scrollView = textView.enclosingScrollView
 		{
@@ -380,6 +396,28 @@ class EditorViewController: NSViewController
 			scrollView.additionalSafeAreaInsets = NSEdgeInsets(top: 0.0, left: 0.0, bottom: bottomSafeInset, right: 0.0)
 			textView.lineNumbersView?.needsDisplay = true
 		}
+	}
+
+	private func updateEditorLayout()
+	{
+		let pref = Preferences.instance
+		let wraps = pref.wrapsLines
+		textView.maxSize = NSSize(width: 10_000_000, height: 10_000_000)
+		textView.isHorizontallyResizable = !wraps
+		textView.autoresizingMask = wraps ? [.width] : []
+		textView.enclosingScrollView?.hasHorizontalScroller = !wraps
+		textView.textContainer?.widthTracksTextView = wraps
+		textView.textContainer?.containerSize = NSSize(
+			width: wraps ? max(1, textView.bounds.width - textView.textContainerInset.width * 2) : CGFloat.greatestFiniteMagnitude,
+			height: CGFloat.greatestFiniteMagnitude)
+		if wraps, let scroll = textView.enclosingScrollView {
+			textView.setFrameSize(NSSize(width: scroll.contentSize.width, height: textView.frame.height))
+		}
+		textView.highlightsCurrentLine = pref.highlightsCurrentLine
+		textView.pageGuideColumn = pref.pageGuideColumn
+		updateEditorInsets()
+		updateEditorTabSize()
+		textView.needsDisplay = true
 	}
 
 	private func updateEditorFont()
@@ -457,6 +495,7 @@ extension EditorViewController: NSTextViewDelegate
 	func textViewDidChangeSelection(_ notification: Notification)
 	{
 		textView.lineNumbersView?.needsDisplay = true
+		textView.needsDisplay = true
 		document?.documentSession?.scheduleRecovery()
 	}
 }

@@ -5,12 +5,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 {
 	let splitViewController = NSSplitViewController()
 	let filesSidebarController = FilesSidebarController()
+	let findSidebarController = FindReplaceSidebarController()
+	private(set) var findSidebarItem: NSSplitViewItem!
 
 	let session: DocumentSession
 	private let welcomeController = NSViewController()
 	let editorPanelController = EditorPanelController()
 	private let shellController = TranslucentWindowShellController()
 	private var themeObservation: NSKeyValueObservation?
+	private var framePreferenceObservation: NSKeyValueObservation?
 	lazy var toolbarController = WorkspaceToolbarController(workspace: self)
 
 	init(session: DocumentSession)
@@ -32,7 +35,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 		window.isReleasedWhenClosed = false
 		window.isRestorable = false
 		window.isOpaque = false
-		window.setFrameAutosaveName("NeoNoto.WelcomeWindow")
+		if Preferences.instance.remembersWindowFrame { window.setFrameAutosaveName("NeoNoto.WelcomeWindow") }
 		splitViewController.splitView = ShellSplitView()
 		splitViewController.splitView.isVertical = true
 		splitViewController.splitView.dividerStyle = .thin
@@ -50,20 +53,70 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 		if #available(macOS 26.0, *) { content.automaticallyAdjustsSafeAreaInsets = true }
 		splitViewController.addSplitViewItem(sidebar)
 		splitViewController.addSplitViewItem(content)
+		findSidebarController.editorProvider = { [weak self] in self?.session.activeDocument?.editorController?.textView }
+		findSidebarController.closeHandler = { [weak self] in self?.toggleFindSidebar(nil) }
+		let findSidebar = NSSplitViewItem(viewController: findSidebarController)
+		findSidebar.canCollapse = true
+		findSidebar.minimumThickness = 280
+		findSidebar.maximumThickness = 400
+		findSidebar.holdingPriority = .defaultHigh
+		findSidebar.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
+		findSidebar.isCollapsed = true
+		findSidebarItem = findSidebar
+		splitViewController.addSplitViewItem(findSidebar)
 		shellController.install(splitViewController)
 		window.contentViewController = shellController
 
 		window.toolbar = toolbarController.makeToolbar()
+		editorPanelController.layoutDidChange = { [weak self] in self?.toolbarController.updatePanelAlignment() }
 		updateEditorToolbar()
 		splitViewController.splitView.setPosition(240, ofDividerAt: 0)
-		window.center()
+		if !Preferences.instance.remembersWindowFrame || !window.setFrameUsingName("NeoNoto.WelcomeWindow") { window.center() }
 		updateWindowAppearance()
+		framePreferenceObservation = Preferences.instance.observe(\.remembersWindowFrame, options: [.new]) { [weak window] pref, _ in
+			window?.setFrameAutosaveName(pref.remembersWindowFrame ? "NeoNoto.WelcomeWindow" : "")
+		}
 		themeObservation = Preferences.instance.observe(\.editorThemeName, options: [.new]) { [weak self] _, _ in
 			self?.updateWindowAppearance()
 		}
 	}
 
 	required init?(coder: NSCoder) { return nil }
+
+	@IBAction func toggleFindSidebar(_ sender: Any?)
+	{
+		if !findSidebarItem.isCollapsed {
+			window?.makeFirstResponder(session.activeDocument?.editorController?.textView)
+		}
+		findSidebarItem.isCollapsed.toggle()
+		splitViewController.view.layoutSubtreeIfNeeded()
+		toolbarController.updatePanelAlignment()
+	}
+
+	func showFindSidebar(replace: Bool = false)
+	{
+		findSidebarItem.isCollapsed = false
+		splitViewController.view.layoutSubtreeIfNeeded()
+		toolbarController.updatePanelAlignment()
+		findSidebarController.focus(replace: replace)
+	}
+
+	func performWorkspaceFindAction(_ sender: Any?)
+	{
+		let tag = (sender as? NSMenuItem)?.tag ?? (sender as? NSControl)?.tag ?? 1
+		switch tag {
+		case 2: findSidebarController.findNext(nil)
+		case 3: findSidebarController.findPrevious(nil)
+		case 4: findSidebarController.replaceAll(nil)
+		case 5: findSidebarController.replace(nil)
+		case 6: findSidebarController.replaceAndFind(nil)
+		case 7: findSidebarController.useSelection()
+		case 8: findSidebarController.replaceAllInSelection()
+		case 9: findSidebarController.selectAllMatches(nil)
+		case 11: if !findSidebarItem.isCollapsed { toggleFindSidebar(sender) }
+		default: showFindSidebar(replace: tag == 12)
+		}
+	}
 
 	@IBAction func toggleSidebar(_ sender: Any?)
 	{
@@ -105,6 +158,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 	{
 		editorPanelController.refreshHeader()
 		toolbarController.updateState()
+		findSidebarController.updateEditor()
 	}
 
 	private func setContentController(_ controller: NSViewController)
@@ -115,8 +169,14 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate
 
 	func windowShouldClose(_ sender: NSWindow) -> Bool
 	{
-		if let document = session.activeDocument { document.close(); return false }
+		do { try session.prepareToCloseWindow() }
+		catch { NSApp.presentError(error); return false }
 		return true
+	}
+
+	func windowWillClose(_ notification: Notification)
+	{
+		if session === DocumentSession.shared { (NSApp.delegate as? AppDelegate)?.workspaceDidClose() }
 	}
 
 	private func makeWelcomeView() -> NSView

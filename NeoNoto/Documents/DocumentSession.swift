@@ -45,7 +45,7 @@ final class DocumentSession: NSObject
 		guard recoveryStore == nil else { return }
 		let records = try store.load()
 		recoveryStore = store
-		recoveredDocuments = records.filter { record in
+		recoveredDocuments = (Preferences.instance.restoresDrafts ? records : []).filter { record in
 			!documents.contains { $0.recoveryID == record.id || (record.fileURL != nil && $0.fileURL?.standardizedFileURL == record.fileURL?.standardizedFileURL) }
 		}.map { Document.recover($0, in: self) }
 		for record in records {
@@ -163,12 +163,32 @@ final class DocumentSession: NSObject
 		if show { showWindow() }
 	}
 
+	func prepareToCloseWindow() throws
+	{
+		activeDocument?.editorController?.preserveViewState()
+		try flushRecovery()
+		// Detach before AppKit treats closing the shared window as closing its documents.
+		for document in documents where document.windowControllers.contains(where: { $0 === windowController }) {
+			document.removeWindowController(windowController)
+		}
+	}
+
 	func showWindow()
 	{
+		if self === Self.shared { (NSApp.delegate as? AppDelegate)?.workspaceWillOpen() }
+		if let document = activeDocument, !document.windowControllers.contains(where: { $0 === windowController }) {
+			document.addWindowController(windowController)
+		}
 		windowController.showWindow(nil)
 		windowController.window?.deminiaturize(nil)
+		NSApp.activate(ignoringOtherApps: true)
 		windowController.window?.makeKeyAndOrderFront(nil)
 		if let editor = activeDocument?.editorController { windowController.window?.makeFirstResponder(editor.textView) }
+		// Finish activation after the status menu closes and the Dock policy change takes effect.
+		DispatchQueue.main.async { [weak self] in
+			guard self?.windowController.window?.isVisible == true else { return }
+			NSApp.activate(ignoringOtherApps: true)
+		}
 	}
 
 	func remove(_ document: Document)

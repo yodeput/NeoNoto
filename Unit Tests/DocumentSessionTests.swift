@@ -264,7 +264,10 @@ final class DocumentSessionTests: XCTestCase
 		let originalTheme = preferences.editorTheme
 		let originalName = preferences.editorThemeName
 		let originalAppearance = NSApp.appearance
+		let followedSystem = preferences.followsSystemAppearance
+		preferences.followsSystemAppearance = false
 		defer {
+			preferences.followsSystemAppearance = followedSystem
 			preferences.editorTheme = originalTheme
 			preferences.editorThemeName = originalName
 			NSApp.appearance = originalAppearance

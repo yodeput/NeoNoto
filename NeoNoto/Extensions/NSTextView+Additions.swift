@@ -50,5 +50,6 @@ extension EditorView
 		textColor = theme.editorForeground
 		lineNumbersView?.textColor = theme.lineNumbersForeground
 		lineNumbersView?.backgroundColor = theme.lineNumbersBackground
+		configureSyntax(theme: theme)
 	}
 }

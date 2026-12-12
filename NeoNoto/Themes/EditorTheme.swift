@@ -64,7 +64,8 @@ extension EditorTheme
 			kThemeEditorBackgroundKey:		editorBackground,
 			kThemeLineNumbersBackgroundKey:	lineNumbersBackground,
 			kThemeEditorForegroundKey:		editorForeground,
-			kThemeLineNumbersForegroundKey:	lineNumbersForeground
+			kThemeLineNumbersForegroundKey:	lineNumbersForeground,
+			"syntax_colors": syntaxPalette.serialized as NSArray
 		]
 	}
 	
@@ -78,7 +79,7 @@ extension EditorTheme
 		let nativeThemes: [EditorTheme] = [
 			LightEditorTheme(),
 			DarkEditorTheme()
-		]
+		] + ThemeCatalog.themes
 
 		var userThemes: [EditorTheme] = []
 
@@ -127,6 +128,8 @@ extension EditorTheme
 		if name.hasPrefix(kThemeNativeNamePrefix)
 		{
 			let themeName = name[name.index(name.startIndex, offsetBy: kThemeNativeNamePrefix.count) ..< name.endIndex]
+
+			if let preset = ThemeCatalog.themes.first(where: { $0.name == themeName }) { return preset }
 
 			switch themeName
 			{
@@ -189,6 +192,9 @@ class ConcreteEditorTheme: NSObject, EditorTheme
 	@objc dynamic var lineNumbersForeground: NSColor
 	@objc dynamic var lineNumbersBackground: NSColor
 
+	var customSyntaxPalette: SyntaxPalette? { didSet { syntaxPaletteVersion &+= 1 } }
+	@objc dynamic var syntaxPaletteVersion: UInt = 0
+
 	@objc dynamic var willDeallocate: Bool = false
 
 	var preferenceName: String?
@@ -204,6 +210,7 @@ class ConcreteEditorTheme: NSObject, EditorTheme
 
 class UserEditorTheme : ConcreteEditorTheme
 {
+	private var isReadyForChanges = false
 	fileprivate init(fromSerialized dict: [String: AnyObject])
 	{
 		super.init(name: (dict[kThemeNameKey] as? String) ?? "(Unamed)",
@@ -211,6 +218,10 @@ class UserEditorTheme : ConcreteEditorTheme
 				   editorBackground: (dict[kThemeEditorBackgroundKey] as? NSColor) ?? #colorLiteral(red: 0.9921568627, green: 0.9921568627, blue: 0.9921568627, alpha: 1),
 				   lineNumbersForeground: (dict[kThemeLineNumbersForegroundKey] as? NSColor) ?? #colorLiteral(red: 0.6, green: 0.6, blue: 0.6, alpha: 1),
 				   lineNumbersBackground: (dict[kThemeLineNumbersBackgroundKey] as? NSColor) ?? #colorLiteral(red: 0.9607843137, green: 0.9607843137, blue: 0.9607843137, alpha: 1))
+		if let colors = dict["syntax_colors"] as? [UInt], colors.count == 6, colors.allSatisfy({ $0 <= 0xFFFFFF }) {
+			customSyntaxPalette = SyntaxPalette(colors)
+		}
+		isReadyForChanges = true
 	}
 	
 	fileprivate var fileWriterOldURL: URL? = nil
@@ -287,7 +298,7 @@ class UserEditorTheme : ConcreteEditorTheme
 	{
 		super.didChangeValue(forKey: key)
 
-		if !["name", "willDeallocate"].contains(key)
+		if isReadyForChanges && !["name", "willDeallocate"].contains(key)
 		{
 			writeToFile(immediatelly: false)
 		}

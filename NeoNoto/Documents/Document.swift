@@ -162,6 +162,7 @@ class Document: NSDocument
 		didSet
 		{
 			if let url = fileURL { displayName = url.lastPathComponent }
+			editorController?.textView.documentURL = fileURL
 			// AppKit records the recent URL after assigning it during open/save.
 			DispatchQueue.main.async {
 				NotificationCenter.default.post(name: FilesSidebarController.historyDidChange, object: nil)

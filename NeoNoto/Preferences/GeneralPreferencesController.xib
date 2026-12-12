@@ -15,7 +15,7 @@
         <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
         <customObject id="-3" userLabel="Application" customClass="NSObject"/>
         <customView id="Hz6-mo-xeY">
-            <rect key="frame" x="0.0" y="0.0" width="480" height="100"/>
+            <rect key="frame" x="0.0" y="0.0" width="480" height="130"/>
             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
             <subviews>
                 <button translatesAutoresizingMaskIntoConstraints="NO" id="QYS-DU-BbX">
@@ -26,6 +26,16 @@
                     </buttonCell>
                     <connections>
                         <binding destination="-2" name="value" keyPath="doubleEscToLeaveFullScreen" id="kle-W1-fCE"/>
+                    </connections>
+                </button>
+                <button translatesAutoresizingMaskIntoConstraints="NO" id="menuBarCheckbox">
+                    <rect key="frame" x="88" y="64" width="200" height="18"/>
+                    <buttonCell key="cell" type="check" title="Show menu bar icon" bezelStyle="regularSquare" imagePosition="left" state="on" inset="2" id="menuBarCell">
+                        <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                        <font key="font" metaFont="system"/>
+                    </buttonCell>
+                    <connections>
+                        <binding destination="-2" name="value" keyPath="showsMenuBarIcon" id="menuBarBinding"/>
                     </connections>
                 </button>
                 <textField horizontalHuggingPriority="251" verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="ke1-AG-iRa">
@@ -61,12 +71,14 @@
                 </button>
             </subviews>
             <constraints>
+                <constraint firstItem="menuBarCheckbox" firstAttribute="leading" secondItem="QYS-DU-BbX" secondAttribute="leading" id="menuBarLeading"/>
+                <constraint firstItem="menuBarCheckbox" firstAttribute="top" secondItem="QYS-DU-BbX" secondAttribute="bottom" constant="12" id="menuBarTop"/>
                 <constraint firstAttribute="trailing" secondItem="iIz-iQ-GRb" secondAttribute="trailing" constant="12" id="KnH-BI-jVq"/>
                 <constraint firstItem="QYS-DU-BbX" firstAttribute="leading" secondItem="ke1-AG-iRa" secondAttribute="trailing" constant="8" id="QNU-oa-rQA"/>
                 <constraint firstItem="rrZ-U1-aMJ" firstAttribute="leading" secondItem="QYS-DU-BbX" secondAttribute="leading" id="RFD-nw-Fri"/>
                 <constraint firstAttribute="bottom" secondItem="6Gl-1S-kyB" secondAttribute="bottom" constant="20" id="Re7-Q0-hT1"/>
                 <constraint firstItem="iIz-iQ-GRb" firstAttribute="leading" secondItem="Hz6-mo-xeY" secondAttribute="leading" constant="12" id="VUo-w7-A5v"/>
-                <constraint firstItem="iIz-iQ-GRb" firstAttribute="top" secondItem="QYS-DU-BbX" secondAttribute="bottom" constant="12" id="XIq-QB-5Rs"/>
+                <constraint firstItem="iIz-iQ-GRb" firstAttribute="top" secondItem="menuBarCheckbox" secondAttribute="bottom" constant="12" id="XIq-QB-5Rs"/>
                 <constraint firstAttribute="bottom" secondItem="rrZ-U1-aMJ" secondAttribute="bottom" constant="20" id="ddG-7i-0CR"/>
                 <constraint firstItem="rrZ-U1-aMJ" firstAttribute="top" secondItem="iIz-iQ-GRb" secondAttribute="bottom" constant="12" id="gQ5-Ka-lx8"/>
                 <constraint firstItem="QYS-DU-BbX" firstAttribute="leading" secondItem="Hz6-mo-xeY" secondAttribute="leading" constant="90" id="ooh-Bw-L25"/>

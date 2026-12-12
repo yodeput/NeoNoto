@@ -20,6 +20,7 @@
 //
 
 import Cocoa
+import SwiftUI
 import CCNPreferencesWindowController
 
 class EditorPreferencesViewController: NSViewController
@@ -72,6 +73,46 @@ class EditorPreferencesViewController: NSViewController
 		set { Preferences.instance.keepIndentationOnNewLines = newValue.boolValue }
 	}
 	
+	override func loadView()
+	{
+		fontNameLabel = NSTextField(labelWithString: "")
+		chooseFontButton = NSButton(title: "Choose Font…", target: self, action: #selector(didClickChooseFont(_:)))
+		chooseFontButton.bezelStyle = .rounded
+		if #available(macOS 13.0, *) {
+			let hosting = NSHostingController(rootView: EditorSettingsView(chooseFont: { [weak self] in
+				guard let self = self else { return }
+				self.didClickChooseFont(self)
+			}))
+			hosting.sizingOptions = []
+			addChild(hosting)
+			view = hosting.view
+			return
+		}
+		let fontControls = NSStackView(views: [fontNameLabel, chooseFontButton])
+		fontControls.spacing = 12
+		let fontRow = SettingsForm.row("Editor font", fontControls)
+		view = SettingsForm.page([
+			SettingsForm.section("Text", [fontRow,
+				SettingsForm.checkbox("Wrap lines to fit the editor", key: \.wrapsLines),
+				SettingsForm.choice("Line spacing:", key: \.editorLineSpacing, values: [("Default", 0), ("4 pt", 4), ("8 pt", 8), ("12 pt", 12), ("24 pt", 24)]),
+				SettingsForm.choice("Horizontal margins:", key: \.editorMargin, values: [("Default", 0), ("8 pt", 8), ("16 pt", 16), ("24 pt", 24), ("40 pt", 40), ("80 pt", 80)])]),
+			SettingsForm.section("Indentation", [
+				SettingsForm.checkbox("Insert spaces instead of tabs", key: \.useSpacesForTabs),
+				SettingsForm.choice("Tab width:", key: \.tabSize, values: [("2", 2), ("4", 4), ("8", 8)]),
+				SettingsForm.checkbox("Keep indentation on new lines", key: \.keepIndentationOnNewLines)]),
+			SettingsForm.section("Display", [
+				SettingsForm.checkbox("Show line numbers", key: \.autoshowLineNumbers),
+				SettingsForm.checkbox("Show invisible characters", key: \.showsInvisibles),
+				SettingsForm.checkbox("Highlight current line", key: \.highlightsCurrentLine),
+				SettingsForm.choice("Page guide:", key: \.pageGuideColumn, values: [("Off", 0), ("80 columns", 80), ("100 columns", 100), ("120 columns", 120)]),
+				SettingsForm.choice("Information bar:", key: \.infoBarMode, values: [("Hidden", 0), ("Floating", 1), ("Status bar", 2)])]),
+			SettingsForm.section("Writing", [
+				SettingsForm.checkbox("Check spelling and correct automatically", key: \.spellingCheckerOn),
+				SettingsForm.checkbox("Use smart quotes and dashes", key: \.smartSubstitutionsOn),
+				SettingsForm.checkbox("Include whitespace in character counts", key: \.countWhitespacesInTotalCharacters)])
+		])
+	}
+
 	override func viewDidLoad()
 	{
         super.viewDidLoad()
@@ -121,7 +162,7 @@ class EditorPreferencesViewController: NSViewController
 				updateFontPreview()
 
 			case .some("infoBarMode"):
-				infoBarModeSegmentedControl.selectedSegment = infoBarMode.intValue
+				infoBarModeSegmentedControl?.selectedSegment = infoBarMode.intValue
 
 			default:
 				break
@@ -190,7 +231,7 @@ extension EditorPreferencesViewController: PreferencesController, CCNPreferences
 	
 	static func make(preferencesWindow window: NSWindow) -> PreferencesController?
 	{
-		let controller = EditorPreferencesViewController(nibName: "EditorPreferencesViewController", bundle: Bundle.main)
+		let controller = EditorPreferencesViewController(nibName: nil, bundle: nil)
 		controller.preferencesWindow = window
 		return controller
 	}

@@ -36,14 +36,9 @@ final class WorkspaceWindow: NSWindow
 		set { textView?.string = newValue }
 	}
 
-	override func performClose(_ sender: Any?)
-	{
-		if let document = session.activeDocument { session.requestClose(document) }
-		else { super.performClose(sender) }
-	}
-
 	override func validateMenuItem(_ item: NSMenuItem) -> Bool
 	{
+		if item.action == #selector(workspaceFindAction(_:)) { return editorController != nil }
 		if item.action == #selector(toggleSidebar(_:)) {
 			item.title = documentSplitViewController?.splitViewItems.first?.isCollapsed == true ? "Show Sidebar" : "Hide Sidebar"
 			return true
@@ -55,6 +50,7 @@ final class WorkspaceWindow: NSWindow
 	}
 
 	@IBAction func toggleSidebar(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.toggleSidebar(sender) }
+	@IBAction func workspaceFindAction(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.performWorkspaceFindAction(sender) }
 	@IBAction func toggleLineNumbers(_ sender: Any?) { editorController?.toggleLineNumbers(sender) }
 	@IBAction func toggleShowInvisibles(_ sender: Any?) { editorController?.toggleShowInvisibles(sender) }
 	@IBAction func jumpToALine(_ sender: Any?) { editorController?.jumpToALine(sender) }
