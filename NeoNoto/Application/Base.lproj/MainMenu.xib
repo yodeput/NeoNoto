@@ -418,6 +418,12 @@
                                     <action selector="toggleShowInvisibles:" target="-1" id="4s7-f5-9Ny"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Hide Minimap" keyEquivalent="m" id="mMp-9x-vW1">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" control="YES" command="YES"/>
+                                <connections>
+                                    <action selector="toggleMinimap:" target="-1" id="mMp-9x-vW2"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Info Bar" id="1Vo-rd-tOa">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <menu key="submenu" title="Info Bar" id="PNy-fC-d5P">

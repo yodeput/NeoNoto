@@ -56,7 +56,7 @@ import Cocoa
 
 	private static let expandedPreferenceKeys = [
 		"showsEditorAtLogin", "restoresDrafts", "remembersWindowFrame", "wrapsLines", "editorLineSpacing", "editorMargin",
-		"highlightsCurrentLine", "pageGuideColumn", "followsSystemAppearance", "lightThemeName", "darkThemeName"
+		"highlightsCurrentLine", "pageGuideColumn", "showsMinimap", "followsSystemAppearance", "lightThemeName", "darkThemeName"
 	]
 
 	private static let allPreferences = [
@@ -371,6 +371,12 @@ import Cocoa
 	{
 		get { min(240, max(0, integer(forKey: "pageGuideColumn"))) }
 		set { set(min(240, max(0, newValue)), forKey: "pageGuideColumn") }
+	}
+
+	@objc dynamic var showsMinimap: Bool
+	{
+		get { object(forKey: "showsMinimap") as? Bool ?? true }
+		set { set(newValue, forKey: "showsMinimap") }
 	}
 
 	@objc dynamic var followsSystemAppearance: Bool

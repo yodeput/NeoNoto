@@ -45,7 +45,8 @@ final class WorkspaceWindow: NSWindow
 		}
 		if item.action == #selector(toggleLineNumbers(_:)) { item.title = textView?.lineNumbersVisible == true ? "Hide Line Numbers" : "Show Line Numbers" }
 		if item.action == #selector(toggleShowInvisibles(_:)) { item.title = textView?.showsInvisibleCharacters == true ? "Hide Invisible Characters" : "Show Invisible Characters" }
-		if [#selector(toggleLineNumbers(_:)), #selector(toggleShowInvisibles(_:)), #selector(jumpToALine(_:)), #selector(copyDocumentStatToPasteboard(_:))].contains(where: { $0 == item.action }) { return editorController != nil }
+		if item.action == #selector(toggleMinimap(_:)) { item.title = Preferences.instance.showsMinimap ? "Hide Minimap" : "Show Minimap" }
+		if [#selector(toggleLineNumbers(_:)), #selector(toggleShowInvisibles(_:)), #selector(toggleMinimap(_:)), #selector(jumpToALine(_:)), #selector(copyDocumentStatToPasteboard(_:))].contains(where: { $0 == item.action }) { return editorController != nil }
 		return super.validateMenuItem(item)
 	}
 
@@ -53,7 +54,28 @@ final class WorkspaceWindow: NSWindow
 	@IBAction func workspaceFindAction(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.performWorkspaceFindAction(sender) }
 	@IBAction func toggleLineNumbers(_ sender: Any?) { editorController?.toggleLineNumbers(sender) }
 	@IBAction func toggleShowInvisibles(_ sender: Any?) { editorController?.toggleShowInvisibles(sender) }
+	@IBAction func toggleMinimap(_ sender: Any?) { editorController?.toggleMinimap(sender) }
 	@IBAction func jumpToALine(_ sender: Any?) { editorController?.jumpToALine(sender) }
 	@IBAction func copyDocumentStatToPasteboard(_ sender: Any?) { editorController?.copyDocumentStatToPasteboard(sender) }
 	func encodingDidChange(document: Document, newEncoding: String.Encoding) { editorController?.encodingDidChange(document: document, newEncoding: newEncoding) }
+}
+
+enum WorkspaceFileDrop
+{
+	static func containsFileURLs(_ pasteboard: NSPasteboard) -> Bool
+	{
+		pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+	}
+
+	static func supportedURLs(_ pasteboard: NSPasteboard, controller: NSDocumentController = .shared) -> [URL]
+	{
+		let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+		var seen = Set<URL>()
+		return urls.filter { url in
+			guard url.isFileURL, seen.insert(url.standardizedFileURL).inserted,
+				let values = try? url.resourceValues(forKeys: [.isRegularFileKey]), values.isRegularFile == true,
+				let type = try? controller.typeForContents(of: url), controller.documentClass(forType: type) != nil else { return false }
+			return true
+		}
+	}
 }

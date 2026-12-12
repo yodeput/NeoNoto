@@ -166,7 +166,10 @@ class EditorRenderingTests: XCTestCase
 			XCTAssertEqual(background.greenComponent, expected.greenComponent, accuracy: 0.02)
 			XCTAssertEqual(background.blueComponent, expected.blueComponent, accuracy: 0.02)
 			if showsLineNumbers {
+				let scroll = try XCTUnwrap(editor.enclosingScrollView)
 				let ruler = try XCTUnwrap(editor.lineNumbersView)
+				let editorInScroll = scroll.convert(editor.bounds, from: editor)
+				XCTAssertGreaterThanOrEqual(editorInScroll.minX, ruler.frame.maxX - 0.5, "Line numbers gutter must shift the editor right instead of overlapping it.")
 				let gutterImage = try XCTUnwrap(ruler.bitmapImageRepForCachingDisplay(in: ruler.bounds))
 				ruler.cacheDisplay(in: ruler.bounds, to: gutterImage)
 				for x in [gutterImage.pixelsWide / 2, gutterImage.pixelsWide - 1] {
@@ -177,5 +180,156 @@ class EditorRenderingTests: XCTestCase
 				}
 			}
 		}
+	}
+}
+
+@Suite("Editor minimap", .serialized)
+struct MinimapRenderingTests
+{
+	@Test func snapshotExtractsTokenRunsUnicodeColumnsAndLandmarks()
+	{
+		let source = [
+			"// MARK: - Lifecycle",
+			"\tlet 🚀 = \"launch\"",
+			"func start() {",
+			"    // TODO: Wire delegate",
+			"    return",
+			"}"
+		].joined(separator: "\n")
+
+		let tokens = SyntaxHighlighter.tokens(in: source, language: .swift)
+		let snapshot = MinimapSnapshot.build(text: source, tokens: tokens, language: .swift, tabWidth: 4)
+
+		#expect(snapshot.lines.count == 6)
+		#expect(snapshot.landmarks.count == 2)
+		#expect(snapshot.landmarks[0].lineIndex == 0)
+		#expect(snapshot.landmarks[0].landmark == MinimapLandmark(title: "Lifecycle", kind: .mark(hasSeparator: true)))
+		#expect(snapshot.landmarks[0].landmark.kind.hasTopSeparator)
+		#expect(snapshot.landmarks[1].lineIndex == 3)
+		#expect(snapshot.landmarks[1].landmark == MinimapLandmark(title: "TODO: Wire delegate", kind: .annotation))
+
+		// Tab on line 1 advances starting run to visual column 4; emoji surrogate pair occupies 1 column.
+		#expect(snapshot.lines[1].runs.first?.column == 4)
+		#expect(snapshot.lines[1].runs.contains { $0.tokenKind == .keyword })
+		#expect(snapshot.lines[1].runs.contains { $0.tokenKind == .string })
+
+		let todoLocation = (source as NSString).range(of: "TODO").location
+		#expect(snapshot.lineIndex(forCharacterIndex: todoLocation) == 3)
+		#expect(snapshot.landmarkForHover(atLine: 4, includeEnclosingSection: false, tolerance: 0) == nil)
+		#expect(snapshot.landmarkForHover(atLine: 4, includeEnclosingSection: true, tolerance: 0)?.landmark.title == "TODO: Wire delegate")
+		#expect(snapshot.landmarkForHover(atLine: 2, includeEnclosingSection: true, tolerance: 0)?.landmark.title == "Lifecycle")
+	}
+
+	@Test func markdownHeadingsIgnoreCodeFencesAndObjectiveCSupportsPragmaMark()
+	{
+		let markdown = [
+			"# Overview",
+			"```swift",
+			"# Not a heading inside fence",
+			"```",
+			"### Details ###"
+		].joined(separator: "\n")
+		let mdSnapshot = MinimapSnapshot.build(
+			text: markdown,
+			tokens: SyntaxHighlighter.tokens(in: markdown, language: .markdown),
+			language: .markdown
+		)
+		#expect(mdSnapshot.landmarks.map { $0.landmark.title } == ["Overview", "Details"])
+		#expect(mdSnapshot.landmarks.map { $0.landmark.kind } == [.heading(level: 1), .heading(level: 3)])
+
+		let objc = "#pragma mark - Table Data Source\n- (void)reload {}\n"
+		let objcSnapshot = MinimapSnapshot.build(
+			text: objc,
+			tokens: SyntaxHighlighter.tokens(in: objc, language: .objectiveC),
+			language: .objectiveC
+		)
+		#expect(objcSnapshot.landmarks.count == 1)
+		#expect(objcSnapshot.landmarks.first?.landmark == MinimapLandmark(title: "Table Data Source", kind: .mark(hasSeparator: true)))
+	}
+
+	@Test @MainActor func minimapClipsDirtyRectScrubsViewportAndShowsLandmarkCallout() throws
+	{
+		let previousShowsMinimap = Preferences.instance.showsMinimap
+		Preferences.instance.showsMinimap = true
+		defer { Preferences.instance.showsMinimap = previousShowsMinimap }
+
+		let session = DocumentSession()
+		let document = Document()
+		document.fileType = "public.plain-text"
+		session.activate(document, show: false)
+		let window = try #require(session.windowController.window)
+		defer {
+			document.updateChangeCount(.changeCleared)
+			document.close()
+			window.orderOut(nil)
+		}
+
+		window.setFrame(NSRect(x: 80, y: 80, width: 960, height: 540), display: true)
+		session.showWindow()
+
+		let controller = document.prepareEditor()
+		let editor = try #require(controller.textView)
+		let minimap = try #require(controller.minimapView)
+		let callout = try #require(controller.minimapCalloutView)
+		let scroll = try #require(editor.enclosingScrollView)
+
+		var lines = (0..<240).map { "let item\($0) = \($0) * 2" }
+		lines[120] = "// MARK: - Middle Section"
+		editor.syntaxLanguage = .swift
+		editor.string = lines.joined(separator: "\n")
+		editor.rebuildMinimapSnapshotNow()
+		window.contentView?.superview?.layoutSubtreeIfNeeded()
+
+		#expect(minimap.snapshot.lines.count == 240)
+		#expect(!minimap.isHidden)
+
+		// Verify rendering into a cached bitmap and bounded clipping when given an oversized dirtyRect.
+		let bitmap = try #require(minimap.bitmapImageRepForCachingDisplay(in: minimap.bounds))
+		minimap.cacheDisplay(in: minimap.bounds, to: bitmap)
+		#expect(bitmap.pixelsWide >= Int(EditorMinimapView.preferredWidth))
+
+		let canvas = NSBitmapImageRep(
+			bitmapDataPlanes: nil,
+			pixelsWide: 300,
+			pixelsHigh: 700,
+			bitsPerSample: 8,
+			samplesPerPixel: 4,
+			hasAlpha: true,
+			isPlanar: false,
+			colorSpaceName: .deviceRGB,
+			bytesPerRow: 0,
+			bitsPerPixel: 0
+		)
+		let graphicsContext = try #require(canvas.flatMap { NSGraphicsContext(bitmapImageRep: $0) })
+		NSGraphicsContext.saveGraphicsState()
+		NSGraphicsContext.current = graphicsContext
+		minimap.draw(NSRect(x: -200, y: -200, width: 1200, height: 2000))
+		NSGraphicsContext.restoreGraphicsState()
+		// Pixels outside minimap.bounds (x >= 96) in the raw context must remain untouched transparent zeroes.
+		let outsideColor = try #require(canvas?.colorAt(x: 220, y: 200))
+		#expect(outsideColor.alphaComponent == 0)
+
+		// Click outside the lens on the MARK line to jump-scroll the editor.
+		let initialOriginY = scroll.contentView.bounds.origin.y
+		let markY = minimap.yPosition(forLine: 120) + 1.0
+		minimap.handlePointerDown(at: NSPoint(x: 40, y: markY))
+		minimap.handlePointerUp(at: NSPoint(x: 40, y: markY))
+		#expect(scroll.contentView.bounds.origin.y > initialOriginY + 100)
+
+		// Drag the viewport lens back toward the top.
+		let lensBeforeDrag = minimap.viewportLensRect()
+		let grabPoint = NSPoint(x: lensBeforeDrag.midX, y: lensBeforeDrag.midY)
+		minimap.handlePointerDown(at: grabPoint)
+		minimap.handlePointerDragged(at: NSPoint(x: grabPoint.x, y: minimap.trackRect.minY + 4))
+		minimap.handlePointerUp(at: NSPoint(x: grabPoint.x, y: minimap.trackRect.minY + 4))
+		#expect(scroll.contentView.bounds.origin.y < initialOriginY + 20)
+
+		// Hover over the MARK line and verify the floating landmark callout appears to the left of the minimap.
+		let updatedMarkY = minimap.yPosition(forLine: 120) + 1.0
+		minimap.updateHoverState(at: NSPoint(x: 32, y: updatedMarkY), modifiers: [])
+		#expect(!callout.isHidden)
+		#expect(callout.title == "Middle Section")
+		#expect(callout.frame.maxX <= minimap.frame.minX - 4)
+		#expect(callout.hitTest(NSPoint(x: callout.bounds.midX, y: callout.bounds.midY)) == nil)
 	}
 }

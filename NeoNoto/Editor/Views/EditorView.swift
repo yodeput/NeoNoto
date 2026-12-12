@@ -24,6 +24,32 @@ import Carbon
 
 class EditorView: NSTextView
 {
+	private var fileDropController: WorkspaceWindowController? { window?.windowController as? WorkspaceWindowController }
+
+	override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation
+	{
+		if WorkspaceFileDrop.containsFileURLs(sender.draggingPasteboard) { return fileDropController?.draggingEntered(sender) ?? [] }
+		return super.draggingEntered(sender)
+	}
+
+	override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation
+	{
+		if WorkspaceFileDrop.containsFileURLs(sender.draggingPasteboard) { return fileDropController?.draggingUpdated(sender) ?? [] }
+		return super.draggingUpdated(sender)
+	}
+
+	override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool
+	{
+		if WorkspaceFileDrop.containsFileURLs(sender.draggingPasteboard) { return fileDropController?.prepareForDragOperation(sender) ?? false }
+		return super.prepareForDragOperation(sender)
+	}
+
+	override func performDragOperation(_ sender: NSDraggingInfo) -> Bool
+	{
+		if WorkspaceFileDrop.containsFileURLs(sender.draggingPasteboard) { return fileDropController?.performDragOperation(sender) ?? false }
+		return super.performDragOperation(sender)
+	}
+
 		override func performFindPanelAction(_ sender: Any?)
 		{
 			if let workspace = window?.windowController as? WorkspaceWindowController {
@@ -71,6 +97,28 @@ class EditorView: NSTextView
 		}
 	}
 
+	weak var minimapView: EditorMinimapView? {
+		didSet {
+			if minimapView !== oldValue {
+				minimapView?.findMatchRanges = highlightedSearchRanges
+				if minimapView != nil { refreshSyntaxHighlighting() }
+			}
+		}
+	}
+	var highlightedSearchRanges: [NSRange] = [] {
+		didSet { minimapView?.findMatchRanges = highlightedSearchRanges }
+	}
+
+	override var string: String
+	{
+		get { super.string }
+		set
+		{
+			super.string = newValue
+			refreshSyntaxHighlighting()
+		}
+	}
+
 	var syntaxLanguage: EditorLanguage? { didSet { refreshSyntaxHighlighting() } }
 	var documentURL: URL? { didSet { refreshSyntaxHighlighting() } }
 	var effectiveLanguage: EditorLanguage { syntaxLanguage ?? EditorLanguage.detect(url: documentURL) }
@@ -101,22 +149,50 @@ class EditorView: NSTextView
 		guard let layout = layoutManager else { return }
 		let range = NSRange(location: 0, length: (string as NSString).length)
 		layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
-		guard effectiveLanguage != .plainText, let palette = syntaxPalette,
-			range.length <= SyntaxHighlighter.maximumUTF16Length else { return }
-		// Swift's value snapshot is passed off-thread; AppKit stays on the main thread.
+
 		let snapshot = string
 		let language = effectiveLanguage
+		let palette = syntaxPalette
+		let currentTabWidth = Int(tabSize)
+		let shouldColorSyntax = language != .plainText && palette != nil && range.length <= SyntaxHighlighter.maximumUTF16Length
+		let hasMinimap = minimapView != nil
+
+		if hasMinimap, minimapView?.hasSnapshot == false, range.length <= 16_384 {
+			minimapView?.updateSnapshot(MinimapSnapshot.build(text: snapshot, tokens: [], language: language, tabWidth: currentTabWidth))
+		}
+
+		guard shouldColorSyntax || hasMinimap else { return }
+		// Swift's value snapshot is passed off-thread; AppKit stays on the main thread.
 		let work = DispatchWorkItem { [weak self] in
-			let tokens = SyntaxHighlighter.tokens(in: snapshot, language: language)
+			let tokens = shouldColorSyntax ? SyntaxHighlighter.tokens(in: snapshot, language: language) : []
+			let minimapSnapshot = hasMinimap
+				? MinimapSnapshot.build(text: snapshot, tokens: tokens, language: language, tabWidth: currentTabWidth)
+				: nil
 			DispatchQueue.main.async { [weak self] in
-				guard let self = self, self.syntaxRevision == revision, let layout = self.layoutManager else { return }
-				for token in tokens {
-					layout.addTemporaryAttributes([.foregroundColor: token.kind.color(in: palette)], forCharacterRange: token.range)
+				guard let self = self, self.syntaxRevision == revision else { return }
+				if shouldColorSyntax, let palette = palette, let layout = self.layoutManager {
+					for token in tokens {
+						layout.addTemporaryAttributes([.foregroundColor: token.kind.color(in: palette)], forCharacterRange: token.range)
+					}
+				}
+				if let minimapSnapshot = minimapSnapshot {
+					self.minimapView?.updateSnapshot(minimapSnapshot)
 				}
 			}
 		}
 		syntaxWork = work
 		Self.syntaxQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
+	}
+
+	@MainActor
+	func rebuildMinimapSnapshotNow()
+	{
+		guard let minimap = minimapView else { return }
+		let snapshot = string
+		let language = effectiveLanguage
+		let shouldTokenize = language != .plainText && snapshot.utf16.count <= SyntaxHighlighter.maximumUTF16Length
+		let tokens = shouldTokenize ? SyntaxHighlighter.tokens(in: snapshot, language: language) : []
+		minimap.updateSnapshot(MinimapSnapshot.build(text: snapshot, tokens: tokens, language: language, tabWidth: Int(tabSize)))
 	}
 
 	func languageMenu() -> NSMenu
@@ -259,7 +335,54 @@ class EditorView: NSTextView
 
 		set
 		{
-			enclosingScrollView?.rulersVisible = newValue
+			guard let scrollView = enclosingScrollView else { return }
+			let wasVisible = scrollView.rulersVisible
+			guard wasVisible != newValue else { return }
+			let oldLeftInset = scrollView.contentView.contentInsets.left
+			let oldOrigin = scrollView.contentView.bounds.origin
+			let wasAtLeadingEdge = oldOrigin.x <= -oldLeftInset + 1.0
+
+			scrollView.rulersVisible = newValue
+			scrollView.tile()
+
+			let newLeftInset = scrollView.contentView.contentInsets.left
+			let newRightInset = scrollView.contentView.contentInsets.right
+			if !isHorizontallyResizable {
+				let usableWidth = max(1, scrollView.contentSize.width - newLeftInset - newRightInset)
+				if abs(frame.width - usableWidth) > 0.5 {
+					setFrameSize(NSSize(width: usableWidth, height: frame.height))
+				}
+				let containerWidth = max(1, bounds.width - textContainerInset.width * 2)
+				if let container = textContainer, abs(container.containerSize.width - containerWidth) > 0.5 {
+					container.containerSize = NSSize(width: containerWidth, height: .greatestFiniteMagnitude)
+				}
+			}
+
+			let targetOriginX: CGFloat
+			if wasAtLeadingEdge || !isHorizontallyResizable {
+				targetOriginX = -newLeftInset
+			} else {
+				targetOriginX = max(-newLeftInset, oldOrigin.x - (newLeftInset - oldLeftInset))
+			}
+
+			if abs(scrollView.contentView.bounds.origin.x - targetOriginX) > 0.5 {
+				let targetOrigin = NSPoint(x: targetOriginX, y: scrollView.contentView.bounds.origin.y)
+				let shouldAnimate = window != nil
+					&& window?.inLiveResize == false
+					&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+					&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+				if shouldAnimate {
+					NSAnimationContext.runAnimationGroup { context in
+						context.duration = 0.16
+						context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+						scrollView.contentView.animator().setBoundsOrigin(targetOrigin)
+					}
+				} else {
+					scrollView.contentView.scroll(to: targetOrigin)
+				}
+				scrollView.reflectScrolledClipView(scrollView.contentView)
+			}
+			lineNumbersView?.needsDisplay = true
 		}
 	}
 
@@ -469,6 +592,7 @@ class EditorView: NSTextView
 	// Has to be updated when font size changes
 	func setTabWidth(_ width: UInt)
 	{
+		tabSize = width
 		// Update paragraph style
 		let paragraphStyle = (defaultParagraphStyle ?? NSParagraphStyle.default).mutableCopy() as! NSMutableParagraphStyle
 		let characterWidth = (font ?? NSFont.systemFont(ofSize: 14)).screenFont(with: .antialiasedRenderingMode).advancement(forGlyph: NSGlyph(" "))

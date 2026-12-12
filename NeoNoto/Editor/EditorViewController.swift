@@ -32,6 +32,30 @@ class EditorViewController: NSViewController
 	}
 
 	private let hudBottomClearance: CGFloat = 52.0
+	private var topBarOverlayHeight: CGFloat = 0
+	private(set) var minimapView: EditorMinimapView?
+	private(set) var minimapCalloutView: MinimapCalloutView?
+	private var scrollViewTrailingConstraint: NSLayoutConstraint?
+
+	var isMinimapVisible: Bool
+	{
+		guard let minimap = minimapView else { return false }
+		return !minimap.isHidden
+	}
+
+	func setTopBarOverlayHeight(_ height: CGFloat)
+	{
+		guard topBarOverlayHeight != height else { return }
+		topBarOverlayHeight = height
+		updateScrollViewInsets()
+	}
+
+	override func viewDidLayout()
+	{
+		super.viewDidLayout()
+		updateMinimapLayout()
+		updateScrollViewInsets()
+	}
 	weak var document: Document?
 	private var savedScrollOrigin: NSPoint?
 	private var savedSelection: [NSValue]?
@@ -67,7 +91,7 @@ class EditorViewController: NSViewController
 	private let observedPreferences = [
 			"editorFont", "editorThemeName", "smartSubstitutionsOn", "spellingCheckerOn", "tabSize", "useSpacesForTabs",
 			"infoBarMode", "countWhitespacesInTotalCharacters", "showsInvisibles", "keepIndentationOnNewLines",
-			"wrapsLines", "editorLineSpacing", "editorMargin", "highlightsCurrentLine", "pageGuideColumn", "autoshowLineNumbers"
+			"wrapsLines", "editorLineSpacing", "editorMargin", "highlightsCurrentLine", "pageGuideColumn", "autoshowLineNumbers", "showsMinimap"
 	]
 
 	private var observedTheme: ConcreteEditorTheme?
@@ -107,6 +131,7 @@ class EditorViewController: NSViewController
 			menu.addItem(NSMenuItem(title: "Document Language…", action: #selector(EditorView.chooseSyntaxLanguage(_:)), keyEquivalent: ""))
 		}
 
+		self.setupMinimap()
 		self.setupInfoBar()
 
 		updateEditorFont()
@@ -181,6 +206,11 @@ class EditorViewController: NSViewController
 		textView.lineNumbersVisible.flip()
 
 		Preferences.instance.autoshowLineNumbers = textView.lineNumbersVisible
+	}
+
+	@IBAction func toggleMinimap(_ sender: Any?)
+	{
+		Preferences.instance.showsMinimap.flip()
 	}
 
 	@IBAction func copyDocumentStatToPasteboard(_ sender: Any?)
@@ -340,6 +370,9 @@ class EditorViewController: NSViewController
 			case .some("autoshowLineNumbers"):
 				textView.lineNumbersVisible = Preferences.instance.autoshowLineNumbers
 
+			case .some("showsMinimap"):
+				updateMinimapLayout(animated: true)
+
 			case .some("smartSubstitutionsOn"):
 				updateEditorSubstitutions()
 
@@ -388,12 +421,168 @@ class EditorViewController: NSViewController
 	private func updateEditorInsets()
 	{
 		textView.textContainerInset = NSSize(width: CGFloat(Preferences.instance.editorMargin), height: 10.0)
+		updateScrollViewInsets()
+	}
 
-		if let scrollView = textView.enclosingScrollView
+	private func setupMinimap()
+	{
+		guard minimapView == nil, let scrollView = textView.enclosingScrollView else { return }
+
+		for constraint in view.constraints where
+			(constraint.firstItem as? NSView === view && constraint.secondItem as? NSView === scrollView
+				&& constraint.firstAttribute == .trailing && constraint.secondAttribute == .trailing)
+			|| (constraint.firstItem as? NSView === scrollView && constraint.secondItem as? NSView === view
+				&& constraint.firstAttribute == .trailing && constraint.secondAttribute == .trailing)
 		{
-			scrollView.automaticallyAdjustsContentInsets = true
+			constraint.isActive = false
+		}
+
+		let trailing = view.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: 0)
+		trailing.isActive = true
+		scrollViewTrailingConstraint = trailing
+
+		let minimap = EditorMinimapView()
+		minimap.translatesAutoresizingMaskIntoConstraints = false
+		view.addSubview(minimap, positioned: .above, relativeTo: scrollView)
+		NSLayoutConstraint.activate([
+			minimap.topAnchor.constraint(equalTo: view.topAnchor),
+			minimap.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			minimap.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+			minimap.widthAnchor.constraint(equalToConstant: EditorMinimapView.preferredWidth)
+		])
+
+		let callout = MinimapCalloutView(frame: NSRect(x: 0, y: 0, width: 120, height: 22))
+		view.addSubview(callout)
+
+		minimap.calloutView = callout
+		minimap.textView = textView
+		textView.minimapView = minimap
+		minimapView = minimap
+		minimapCalloutView = callout
+		updateMinimapLayout()
+	}
+
+	private var shouldShowMinimapForCurrentWidth: Bool
+	{
+		guard Preferences.instance.showsMinimap else { return false }
+		if view.bounds.width > 0 && view.bounds.width < EditorMinimapView.autoCollapseThreshold
+		{
+			return false
+		}
+		return true
+	}
+
+	private func updateMinimapLayout(animated: Bool = false)
+	{
+		guard let minimap = minimapView else { return }
+		let shouldShow = shouldShowMinimapForCurrentWidth
+		let targetConstant: CGFloat = shouldShow ? EditorMinimapView.preferredWidth : 0.0
+		let shouldAnimate = animated
+			&& view.window != nil
+			&& view.window?.inLiveResize == false
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+
+		if shouldAnimate {
+			if shouldShow {
+				minimap.alphaValue = 0
+				minimap.isHidden = false
+			} else {
+				minimapCalloutView?.isHidden = true
+			}
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.18
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				context.allowsImplicitAnimation = true
+				if let trailing = scrollViewTrailingConstraint, abs(trailing.constant - targetConstant) > 0.5 {
+					trailing.animator().constant = targetConstant
+				}
+				minimap.animator().alphaValue = shouldShow ? 1 : 0
+				view.layoutSubtreeIfNeeded()
+			}, completionHandler: { [weak self, weak minimap] in
+				Task { @MainActor in
+					guard let self, let minimap else { return }
+					if !self.shouldShowMinimapForCurrentWidth {
+						minimap.isHidden = true
+						minimap.alphaValue = 1
+					}
+					self.syncWrappedTextContainerWidth()
+				}
+			})
+		} else {
+			minimap.alphaValue = 1
+			if minimap.isHidden != !shouldShow
+			{
+				minimap.isHidden = !shouldShow
+				if !shouldShow { minimapCalloutView?.isHidden = true }
+			}
+
+			if let trailing = scrollViewTrailingConstraint, abs(trailing.constant - targetConstant) > 0.5
+			{
+				trailing.constant = targetConstant
+				view.layoutSubtreeIfNeeded()
+			}
+		}
+
+		syncWrappedTextContainerWidth()
+
+		if let callout = minimapCalloutView, callout.superview === view, view.subviews.last !== callout
+		{
+			callout.removeFromSuperview()
+			view.addSubview(callout)
+		}
+	}
+
+	private func usableScrollContentWidth(for scroll: NSScrollView) -> CGFloat
+	{
+		let insets = scroll.contentView.contentInsets
+		return max(1, scroll.contentSize.width - insets.left - insets.right)
+	}
+
+	private func syncWrappedTextContainerWidth()
+	{
+		guard let scroll = textView?.enclosingScrollView else { return }
+		if Preferences.instance.wrapsLines
+		{
+			let targetWidth = usableScrollContentWidth(for: scroll)
+			if targetWidth > 0, abs(textView.frame.width - targetWidth) > 0.5
+			{
+				textView.setFrameSize(NSSize(width: targetWidth, height: textView.frame.height))
+			}
+			let containerWidth = max(1, textView.bounds.width - textView.textContainerInset.width * 2)
+			if let container = textView.textContainer, abs(container.containerSize.width - containerWidth) > 0.5
+			{
+				container.containerSize = NSSize(width: containerWidth, height: .greatestFiniteMagnitude)
+			}
+			let expectedOriginX = -scroll.contentView.contentInsets.left
+			if abs(scroll.contentView.bounds.origin.x - expectedOriginX) > 0.5
+			{
+				scroll.contentView.scroll(to: NSPoint(x: expectedOriginX, y: scroll.contentView.bounds.origin.y))
+				scroll.reflectScrolledClipView(scroll.contentView)
+			}
+		}
+	}
+
+	private func updateScrollViewInsets()
+	{
+		let effectiveTopOverlay = max(topBarOverlayHeight, view.safeAreaInsets.top)
+		minimapView?.topOverlayInset = effectiveTopOverlay
+		if let textView = textView, let scrollView = textView.enclosingScrollView
+		{
+			if !scrollView.automaticallyAdjustsContentInsets { scrollView.automaticallyAdjustsContentInsets = true }
 			let bottomSafeInset: CGFloat = (infoBarController is HUDInfoBarController) ? hudBottomClearance : 0.0
-			scrollView.additionalSafeAreaInsets = NSEdgeInsets(top: 0.0, left: 0.0, bottom: bottomSafeInset, right: 0.0)
+			// Account only for the glass header beyond the window's native titlebar safe area.
+			let topInset = max(0, topBarOverlayHeight - view.safeAreaInsets.top)
+			let current = scrollView.additionalSafeAreaInsets
+			if current.top != topInset || current.bottom != bottomSafeInset {
+				scrollView.additionalSafeAreaInsets = NSEdgeInsets(top: topInset, left: 0, bottom: bottomSafeInset, right: 0)
+			}
+			// Keep the HUD's text clearance without lifting the native scrollbars above it.
+			if scrollView.scrollerInsets.bottom != -bottomSafeInset {
+				var scrollerInsets = scrollView.scrollerInsets
+				scrollerInsets.bottom = -bottomSafeInset
+				scrollView.scrollerInsets = scrollerInsets
+			}
 			textView.lineNumbersView?.needsDisplay = true
 		}
 	}
@@ -407,12 +596,18 @@ class EditorViewController: NSViewController
 		textView.autoresizingMask = wraps ? [.width] : []
 		textView.enclosingScrollView?.hasHorizontalScroller = !wraps
 		textView.textContainer?.widthTracksTextView = wraps
+		if wraps, let scroll = textView.enclosingScrollView {
+			let targetWidth = usableScrollContentWidth(for: scroll)
+			textView.setFrameSize(NSSize(width: targetWidth, height: textView.frame.height))
+			let expectedOriginX = -scroll.contentView.contentInsets.left
+			if abs(scroll.contentView.bounds.origin.x - expectedOriginX) > 0.5 {
+				scroll.contentView.scroll(to: NSPoint(x: expectedOriginX, y: scroll.contentView.bounds.origin.y))
+				scroll.reflectScrolledClipView(scroll.contentView)
+			}
+		}
 		textView.textContainer?.containerSize = NSSize(
 			width: wraps ? max(1, textView.bounds.width - textView.textContainerInset.width * 2) : CGFloat.greatestFiniteMagnitude,
 			height: CGFloat.greatestFiniteMagnitude)
-		if wraps, let scroll = textView.enclosingScrollView {
-			textView.setFrameSize(NSSize(width: scroll.contentSize.width, height: textView.frame.height))
-		}
 		textView.highlightsCurrentLine = pref.highlightsCurrentLine
 		textView.pageGuideColumn = pref.pageGuideColumn
 		updateEditorInsets()
@@ -604,6 +799,7 @@ extension EditorViewController: NSMenuItemValidation
 	{
 		if item.action == #selector(toggleLineNumbers(_:)) { item.title = textView.lineNumbersVisible ? "Hide Line Numbers" : "Show Line Numbers" }
 		if item.action == #selector(toggleShowInvisibles(_:)) { item.title = textView.showsInvisibleCharacters ? "Hide Invisible Characters" : "Show Invisible Characters" }
+		if item.action == #selector(toggleMinimap(_:)) { item.title = Preferences.instance.showsMinimap ? "Hide Minimap" : "Show Minimap" }
 		return true
 	}
 }
