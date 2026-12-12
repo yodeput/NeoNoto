@@ -266,7 +266,6 @@ class ThemePreferencesController: NSViewController
 	@available(macOS 13.0, *)
 	private func installGroupedForm()
 	{
-		guard let preview = previewScrollView else { return }
 		let actions = AppearanceSettingsActions(
 			selectTheme: { [weak self] name in
 				guard let theme = ConcreteEditorTheme.getWithPreferenceName(name) else { return }
@@ -294,16 +293,8 @@ class ThemePreferencesController: NSViewController
 			deleteTheme: { [weak self] in
 				guard let self = self else { return }
 				self.didClickDeleteTheme(self.deleteThemeButton)
-			},
-			chooseFont: { [weak self] in
-				guard let self = self else { return }
-				self.didClickChooseFont(self)
 			})
-		let installed = ConcreteEditorTheme.installedThemes()
-		let themes = (installed.native + installed.user).compactMap { theme in
-			theme.preferenceName.map { ThemeOption(id: $0, title: theme.name) }
-		}
-		let hosting = NSHostingController(rootView: AppearanceSettingsView(preview: preview, actions: actions, themes: themes))
+		let hosting = NSHostingController(rootView: AppearanceSettingsView(actions: actions))
 		hosting.sizingOptions = []
 		addChild(hosting)
 		view = hosting.view

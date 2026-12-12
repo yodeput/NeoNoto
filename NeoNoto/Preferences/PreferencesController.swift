@@ -258,6 +258,16 @@ final class AboutSettingsController: NSViewController
 
 	override func loadView()
 	{
+		if #available(macOS 13.0, *) {
+			let hosting = NSHostingController(rootView: AboutSettingsView(
+				openRepository: { [weak self] in self?.openRepository(nil) },
+				openAcknowledgements: { [weak self] in self?.openAcknowledgements(nil) }
+			))
+			hosting.sizingOptions = []
+			addChild(hosting)
+			view = hosting.view
+			return
+		}
 		let bundle = Bundle.main
 		let icon = NSImageView()
 		icon.image = NSApp.applicationIconImage
@@ -348,8 +358,8 @@ final class SettingsToggleRow: NSStackView
 
 final class SettingsWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSToolbarDelegate
 {
-	private let names = ["General", "Appearance", "About"]
-	private let symbols = ["gearshape", "paintpalette", "info.circle"]
+	private let names = ["General", "Editor", "Appearance", "About"]
+	private let symbols = ["gearshape", "doc.text", "circle.lefthalf.filled", "info.circle"]
 	private let list = NSTableView()
 	private let detail = NSView()
 	private let detailController = NSViewController()
@@ -364,16 +374,19 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 
 	init()
 	{
-		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 840, height: 600),
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
 			styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
 		super.init(window: window)
 		window.title = "Settings"
-		window.minSize = NSSize(width: 800, height: 560)
+		window.minSize = NSSize(width: 700, height: 520)
 		window.isReleasedWhenClosed = false
 		window.standardWindowButton(.zoomButton)?.isEnabled = false
 		if #available(macOS 14.0, *) {
-			pages = [GeneralPreferencesController.make(preferencesWindow: window),
-				ThemePreferencesController.make(preferencesWindow: window)].compactMap { $0 as? NSViewController }
+			pages = [
+				GeneralPreferencesController.make(preferencesWindow: window),
+				EditorPreferencesViewController.make(preferencesWindow: window),
+				ThemePreferencesController.make(preferencesWindow: window)
+			].compactMap { $0 as? NSViewController }
 			pages.append(AboutSettingsController(nibName: nil, bundle: nil))
 			let navigation = SettingsNavigationModel()
 			selectModernPane = { navigation.select($0) }
@@ -382,9 +395,9 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 			window.styleMask.insert(.fullSizeContentView)
 			window.titlebarAppearsTransparent = true
 			window.toolbarStyle = .unified
-			window.minSize = NSSize(width: 880, height: 620)
+			window.minSize = NSSize(width: 700, height: 520)
 			window.contentViewController = hosting
-			window.setContentSize(NSSize(width: 980, height: 700))
+			window.setContentSize(NSSize(width: 760, height: 560))
 			window.center()
 			return
 		}
@@ -418,8 +431,11 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 		toolbar.displayMode = .iconOnly
 		window.toolbarStyle = .unified
 		window.toolbar = toolbar
-		pages = [GeneralPreferencesController.make(preferencesWindow: window),
-			ThemePreferencesController.make(preferencesWindow: window)].compactMap { $0 as? NSViewController }
+		pages = [
+			GeneralPreferencesController.make(preferencesWindow: window),
+			EditorPreferencesViewController.make(preferencesWindow: window),
+			ThemePreferencesController.make(preferencesWindow: window)
+		].compactMap { $0 as? NSViewController }
 		pages.append(AboutSettingsController(nibName: nil, bundle: nil))
 		list.reloadData()
 		list.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)

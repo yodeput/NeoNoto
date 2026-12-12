@@ -85,6 +85,7 @@ struct GeneralSettingsView: View
 {
 	@State private var revision = 0
 	@State private var loginStatus: SMAppService.Status = .notRegistered
+	@State private var confirmingReset = false
 
 	var body: some View
 	{
@@ -93,9 +94,30 @@ struct GeneralSettingsView: View
 		Form {
 			StartupSettingsSection(settings: settings, loginStatus: loginStatus, setLogin: setLogin)
 			WindowSettingsSection(settings: settings)
+			Section {
+				HStack {
+					VStack(alignment: .leading, spacing: 2) {
+						Text("Reset settings")
+						Text("Restore all NeoNoto preferences to their default values.")
+							.font(.caption)
+							.foregroundStyle(.secondary)
+					}
+					Spacer()
+					Button("Reset to Defaults…", role: .destructive) { confirmingReset = true }
+				}
+			}
 		}
 		.formStyle(.grouped)
 		.modifier(PreferencesUpdates(revision: $revision))
+		.alert("Reset All Settings?", isPresented: $confirmingReset) {
+			Button("Reset", role: .destructive) {
+				Preferences.instance.resetToDefault()
+				revision &+= 1
+			}
+			Button("Cancel", role: .cancel) {}
+		} message: {
+			Text("All General, Editor, and Appearance settings will return to their defaults.")
+		}
 		.task {
 			loginStatus = SMAppService.mainApp.status
 			for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) {
@@ -133,7 +155,7 @@ private struct StartupSettingsSection: View
 
 	var body: some View
 	{
-		Section("Starting Points") {
+		Section("Startup") {
 			Toggle(isOn: Binding(get: { loginStatus == .enabled || loginStatus == .requiresApproval }, set: setLogin)) {
 				Text("Start at login")
 				Text(statusDescription)
@@ -247,6 +269,7 @@ struct EditorDisplaySettingsSection: View
 	{
 		Section("Display") {
 			Toggle("Show line numbers", isOn: settings.bool(\.autoshowLineNumbers))
+			Toggle("Show minimap", isOn: settings.bool(\.showsMinimap))
 			Toggle("Show invisible characters", isOn: settings.bool(\.showsInvisibles))
 			Toggle("Highlight current line", isOn: settings.bool(\.highlightsCurrentLine))
 			SettingsIntegerPicker(title: "Page guide", selection: settings.integer(\.pageGuideColumn), choices: [
@@ -280,12 +303,6 @@ private struct EditorWritingSettingsSection: View
 	}
 }
 
-struct ThemeOption: Identifiable
-{
-	let id: String
-	let title: String
-}
-
 struct AppearanceSettingsActions
 {
 	let selectTheme: (String) -> Void
@@ -295,139 +312,129 @@ struct AppearanceSettingsActions
 	let exportTheme: () -> Void
 	let renameTheme: (String) -> Void
 	let deleteTheme: () -> Void
-	let chooseFont: () -> Void
-}
-
-enum AppearanceSettingsTab: String, CaseIterable
-{
-	case theme = "Theme", fonts = "Fonts", editor = "Editor"
 }
 
 @available(macOS 13.0, *)
 struct AppearanceSettingsView: View
 {
-	let preview: NSScrollView
 	let actions: AppearanceSettingsActions
 	@State private var revision = 0
-	@State private var themes: [ThemeOption]
-	@State private var language = EditorLanguage.swift
-	@State private var tab = AppearanceSettingsTab.theme
+	@State private var lightThemes: [CodeThemeThumbnailItem] = []
+	@State private var darkThemes: [CodeThemeThumbnailItem] = []
+	@State private var showCustomize = false
+	@State private var renaming = false
+	@State private var customName = ""
 
-	init(preview: NSScrollView, actions: AppearanceSettingsActions, themes: [ThemeOption])
-	{
-		self.preview = preview
-		self.actions = actions
-		_themes = State(initialValue: themes)
-	}
+	private static let featuredLightOrder = ["Light", "GitHub", "One Light", "Solarized Light", "Horizon Bright"]
+	private static let featuredDarkOrder = ["Dark", "One Dark", "Dracula", "Solarized Dark", "GitHub Dark"]
 
 	var body: some View
 	{
 		let _ = revision
 		let settings = SettingsBindings(preferences: .instance, changed: { revision &+= 1 })
 		let theme = settings.preferences.editorTheme
-		VStack(spacing: 0) {
-			AppearancePreviewHeader(preview: preview, theme: theme, font: settings.preferences.editorFont,
-				language: $language, selection: Binding(get: {
-					if settings.preferences.followsSystemAppearance { return 0 }
-					return (theme.editorBackground.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) > 0.6 ? 1 : 2
+		let currentIsLight = (theme.editorBackground.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) > 0.55
+
+		Form {
+			Section("Theme") {
+				AppearanceModeSelectorRow(selection: Binding(get: {
+					if settings.preferences.followsSystemAppearance { return AppearanceMode.auto.rawValue }
+					return currentIsLight ? AppearanceMode.light.rawValue : AppearanceMode.dark.rawValue
 				}, set: { mode in
-					settings.preferences.followsSystemAppearance = mode == 0
-					if mode != 0 {
-						actions.selectTheme(mode == 1 ? settings.preferences.lightThemeName : settings.preferences.darkThemeName)
+					settings.preferences.followsSystemAppearance = mode == AppearanceMode.auto.rawValue
+					if mode == AppearanceMode.light.rawValue {
+						actions.selectTheme(settings.preferences.lightThemeName)
+					} else if mode == AppearanceMode.dark.rawValue {
+						actions.selectTheme(settings.preferences.darkThemeName)
 					}
 					revision &+= 1
 				}))
-			Divider()
-			Picker("Configuration", selection: $tab) {
-				ForEach(AppearanceSettingsTab.allCases, id: \.rawValue) { tab in Text(tab.rawValue).tag(tab) }
 			}
-			.pickerStyle(.segmented)
-			.labelsHidden()
-			.frame(width: 230)
-			.padding(.top, 14)
-			.padding(.bottom, 4)
-			.accessibilityIdentifier("appearanceTabs")
-			Form {
-				switch tab {
-				case .theme:
-					ThemeSettingsSection(settings: settings, themes: themes, actions: actions)
-					ThemeTintSettingsSection(theme: theme, actions: actions, changed: { revision &+= 1 })
-					AutomaticThemeSettingsSection(settings: settings, themes: themes)
-					ThemeColorSettingsSection(theme: theme, actions: actions, changed: { revision &+= 1 })
-				case .fonts:
-					EditorTextSettingsSection(settings: settings, chooseFont: actions.chooseFont)
-				case .editor:
-					EditorIndentationSettingsSection(settings: settings)
-					EditorDisplaySettingsSection(settings: settings)
-					EditorWritingSettingsSection(settings: settings)
+
+			Section("Code theme") {
+				CodeThemeThumbnailStrip(
+					title: "Light",
+					themes: lightThemes,
+					selectedID: settings.preferences.lightThemeName,
+					onSelect: { id in
+						settings.preferences.lightThemeName = id
+						if !settings.preferences.followsSystemAppearance && currentIsLight {
+							actions.selectTheme(id)
+						}
+						revision &+= 1
+					}
+				)
+				CodeThemeThumbnailStrip(
+					title: "Dark",
+					themes: darkThemes,
+					selectedID: settings.preferences.darkThemeName,
+					onSelect: { id in
+						settings.preferences.darkThemeName = id
+						if !settings.preferences.followsSystemAppearance && !currentIsLight {
+							actions.selectTheme(id)
+						}
+						revision &+= 1
+					}
+				)
+			}
+
+			Section {
+				DisclosureGroup("Customize & Import Themes", isExpanded: $showCustomize) {
+					LabeledContent("Active theme", value: theme.name)
+					HStack(spacing: 8) {
+						Button("Import…", action: actions.importTheme)
+						if theme is UserEditorTheme {
+							Button("Rename…") {
+								customName = theme.name
+								renaming = true
+							}
+							Button("Export…", action: actions.exportTheme)
+							Button("Delete", role: .destructive, action: actions.deleteTheme)
+						}
+					}
+					ForEach(ThemeEditorColor.allCases, id: \.rawValue) { field in
+						ColorPicker(field.title, selection: Binding(get: { Color(nsColor: field.color(in: theme)) }, set: {
+							actions.editorColor(field.rawValue, NSColor($0))
+							revision &+= 1
+						}), supportsOpacity: false)
+					}
+					ForEach(ThemeSyntaxColor.allCases, id: \.rawValue) { field in
+						ColorPicker(field.title, selection: Binding(get: {
+							Color(nsColor: NSColor(rgb: theme.syntaxPalette.serialized[field.rawValue]))
+						}, set: {
+							actions.syntaxColor(field.rawValue, NSColor($0))
+							revision &+= 1
+						}), supportsOpacity: false)
+					}
 				}
 			}
-			.formStyle(.grouped)
 		}
+		.formStyle(.grouped)
 		.modifier(PreferencesUpdates(revision: $revision))
+		.alert("Rename Theme", isPresented: $renaming) {
+			TextField("Name", text: $customName)
+			Button("Rename") { actions.renameTheme(customName) }
+				.disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+			Button("Cancel", role: .cancel) {}
+		}
 		.task(id: revision) { reloadThemes() }
 	}
 
 	private func reloadThemes()
 	{
 		let installed = ConcreteEditorTheme.installedThemes()
-		themes = (installed.native + installed.user).compactMap { theme in
-			theme.preferenceName.map { ThemeOption(id: $0, title: theme.name) }
-		}
+		let items = (installed.native + installed.user).compactMap(CodeThemeThumbnailItem.init)
+		lightThemes = sortThemes(items.filter(\.isLight), featured: Self.featuredLightOrder)
+		darkThemes = sortThemes(items.filter { !$0.isLight }, featured: Self.featuredDarkOrder)
 	}
-}
 
-@available(macOS 13.0, *)
-private struct ThemeSettingsSection: View
-{
-	let settings: SettingsBindings
-	let themes: [ThemeOption]
-	let actions: AppearanceSettingsActions
-	@State private var renaming = false
-	@State private var name = ""
-
-	var body: some View
+	private func sortThemes(_ items: [CodeThemeThumbnailItem], featured: [String]) -> [CodeThemeThumbnailItem]
 	{
-		Section("Theme") {
-			Picker("Theme", selection: Binding(get: { settings.preferences.editorThemeName }, set: {
-				actions.selectTheme($0)
-				settings.changed()
-			})) {
-				ForEach(themes) { theme in Text(theme.title).tag(theme.id) }
-			}
-			LabeledContent("Name", value: settings.preferences.editorTheme.name)
-			HStack {
-				Button("Import…", action: actions.importTheme)
-				if settings.preferences.editorTheme is UserEditorTheme {
-					Button("Rename…") { name = settings.preferences.editorTheme.name; renaming = true }
-					Button("Export…", action: actions.exportTheme)
-					Button("Delete", role: .destructive, action: actions.deleteTheme)
-				}
-			}
-		}
-		.alert("Rename Theme", isPresented: $renaming) {
-			TextField("Name", text: $name)
-			Button("Rename") { actions.renameTheme(name) }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-			Button("Cancel", role: .cancel) {}
-		}
-	}
-}
-
-@available(macOS 13.0, *)
-private struct AutomaticThemeSettingsSection: View
-{
-	let settings: SettingsBindings
-	let themes: [ThemeOption]
-
-	var body: some View
-	{
-		Section("Automatic Appearance") {
-			Picker("Light theme", selection: settings.string(\.lightThemeName)) {
-				ForEach(themes) { theme in Text(theme.title).tag(theme.id) }
-			}
-			Picker("Dark theme", selection: settings.string(\.darkThemeName)) {
-				ForEach(themes) { theme in Text(theme.title).tag(theme.id) }
-			}
+		items.sorted { lhs, rhs in
+			let leftIndex = featured.firstIndex(of: lhs.name) ?? Int.max
+			let rightIndex = featured.firstIndex(of: rhs.name) ?? Int.max
+			if leftIndex != rightIndex { return leftIndex < rightIndex }
+			return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
 		}
 	}
 }
@@ -469,58 +476,141 @@ private enum ThemeSyntaxColor: Int, CaseIterable
 }
 
 @available(macOS 13.0, *)
-private struct ThemeColorSettingsSection: View
+struct AboutSettingsView: View
 {
-	let theme: EditorTheme
-	let actions: AppearanceSettingsActions
-	let changed: () -> Void
+	let openRepository: () -> Void
+	let openAcknowledgements: () -> Void
+
+	@State private var copiedVersion = false
+
+	private var versionString: String
+	{
+		Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+	}
+
+	private var buildString: String
+	{
+		Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+	}
+
+	private var fullVersionBadge: String
+	{
+		"Version \(versionString) (Build \(buildString))"
+	}
 
 	var body: some View
 	{
-		Section("Editor Colors") {
-			ForEach(ThemeEditorColor.allCases, id: \.rawValue) { field in
-				ColorPicker(field.title, selection: Binding(get: { Color(nsColor: field.color(in: theme)) }, set: {
-					actions.editorColor(field.rawValue, NSColor($0))
-					changed()
-				}), supportsOpacity: false)
+		Form {
+			Section {
+				VStack(spacing: 12) {
+					Image(nsImage: NSApp.applicationIconImage)
+						.resizable()
+						.interpolation(.high)
+						.frame(width: 84, height: 84)
+						.shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+						.accessibilityHidden(true)
+
+					VStack(spacing: 4) {
+						Text("NeoNoto")
+							.font(.system(size: 24, weight: .bold))
+						Text("A fast, native plain-text editor for macOS. Based on Noto.")
+							.font(.subheadline)
+							.foregroundStyle(.secondary)
+							.multilineTextAlignment(.center)
+					}
+
+					Button(action: copyVersionInfo) {
+						HStack(spacing: 6) {
+							Text(copiedVersion ? "Copied Version Info" : fullVersionBadge)
+								.font(.caption.monospacedDigit())
+							Image(systemName: copiedVersion ? "checkmark" : "doc.on.doc")
+								.font(.caption2)
+						}
+						.foregroundStyle(copiedVersion ? Color.accentColor : .secondary)
+						.padding(.horizontal, 12)
+						.padding(.vertical, 5)
+						.background(.quaternary.opacity(0.6), in: Capsule())
+					}
+					.buttonStyle(.plain)
+					.help("Copy version and macOS details")
+				}
+				.frame(maxWidth: .infinity)
+				.padding(.vertical, 12)
+			}
+
+			Section("Details") {
+				LabeledContent("Maintainer", value: "Yogi Dewansyah")
+				LabeledContent("License", value: "GNU GPL v3 or later")
+			}
+
+			Section("Resources") {
+				AboutLinkRow(
+					title: "GitHub Repository",
+					subtitle: "github.com/yodeput/NeoNoto",
+					symbol: "chevron.left.forwardslash.chevron.right",
+					trailingSymbol: "arrow.up.right",
+					action: openRepository
+				)
+				AboutLinkRow(
+					title: "Acknowledgements",
+					subtitle: "Open-source libraries and credits",
+					symbol: "doc.text",
+					trailingSymbol: "chevron.right",
+					action: openAcknowledgements
+				)
 			}
 		}
-		Section("Syntax Colors") {
-			ForEach(ThemeSyntaxColor.allCases, id: \.rawValue) { field in
-				ColorPicker(field.title, selection: Binding(get: {
-					Color(nsColor: NSColor(rgb: theme.syntaxPalette.serialized[field.rawValue]))
-				}, set: {
-					actions.syntaxColor(field.rawValue, NSColor($0))
-					changed()
-				}), supportsOpacity: false)
-			}
+		.formStyle(.grouped)
+	}
+
+	private func copyVersionInfo()
+	{
+		let osVersion = ProcessInfo.processInfo.operatingSystemVersionString
+		let info = "NeoNoto \(versionString) (Build \(buildString)) · macOS \(osVersion)"
+		NSPasteboard.general.clearContents()
+		NSPasteboard.general.setString(info, forType: .string)
+		copiedVersion = true
+		DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+			copiedVersion = false
 		}
 	}
 }
 
 @available(macOS 13.0, *)
-struct SettingsEditorPreview: NSViewRepresentable
+private struct AboutLinkRow: View
 {
-	let scrollView: NSScrollView
-	let language: EditorLanguage
-	let theme: EditorTheme
-	let font: NSFont
+	let title: String
+	let subtitle: String
+	let symbol: String
+	let trailingSymbol: String
+	let action: () -> Void
 
-	func makeNSView(context: Context) -> NSScrollView
+	var body: some View
 	{
-		scrollView.removeFromSuperview()
-		scrollView.translatesAutoresizingMaskIntoConstraints = true
-		return scrollView
-	}
+		Button(action: action) {
+			HStack(spacing: 12) {
+				Image(systemName: symbol)
+					.font(.system(size: 14, weight: .medium))
+					.foregroundStyle(Color.accentColor)
+					.frame(width: 24, height: 24)
+					.background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
 
-	func updateNSView(_ nsView: NSScrollView, context: Context)
-	{
-		guard let editor = nsView.documentView as? EditorView else { return }
-		if editor.syntaxLanguage != language || editor.string.isEmpty {
-			editor.syntaxLanguage = language
-			editor.string = language.sample
+				VStack(alignment: .leading, spacing: 1) {
+					Text(title)
+						.foregroundStyle(.primary)
+					Text(subtitle)
+						.font(.caption)
+						.foregroundStyle(.secondary)
+				}
+
+				Spacer()
+
+				Image(systemName: trailingSymbol)
+					.font(.system(size: 11, weight: .semibold))
+					.foregroundStyle(.tertiary)
+			}
+			.contentShape(Rectangle())
 		}
-		editor.font = font
-		editor.setColorsFromTheme(theme: theme)
+		.buttonStyle(.plain)
 	}
 }

@@ -1,79 +1,55 @@
 //
-// Pinned live appearance preview. Distributed under GPLv3.
+// Visual appearance and code theme selectors. Distributed under GPLv3.
 //
 import AppKit
 import SwiftUI
 
-@available(macOS 13.0, *)
-struct AppearancePreviewHeader: View
+struct CodeThemeThumbnailItem: Identifiable
 {
-	let preview: NSScrollView
-	let theme: EditorTheme
-	let font: NSFont
-	@Binding var language: EditorLanguage
-	@Binding var selection: Int
+	let id: String
+	let name: String
+	let shortTitle: String
+	let isLight: Bool
+	let background: Color
+	let foreground: Color
+	let keyword: Color
+	let string: Color
+	let function: Color
+	let type: Color
+	let comment: Color
 
-	var body: some View
+	init?(theme: EditorTheme)
 	{
-		VStack(spacing: 14) {
-			AppearanceModeCard(selection: $selection)
-				.frame(maxWidth: 520)
-			HStack {
-				Text("Preview language")
-				Spacer()
-				Picker("Preview language", selection: $language) {
-					ForEach(EditorLanguage.allCases, id: \.rawValue) { language in
-						Text(language.rawValue).tag(language)
-					}
-				}
-				.pickerStyle(.menu)
-				.labelsHidden()
-			}
-			.frame(maxWidth: 520)
-			SettingsEditorPreview(scrollView: preview, language: language, theme: theme, font: font)
-				.frame(maxWidth: .infinity)
-				.frame(height: 215)
-				.clipShape(RoundedRectangle(cornerRadius: 10))
-				.overlay {
-					RoundedRectangle(cornerRadius: 10).strokeBorder(.separator, lineWidth: 1)
-				}
+		guard let id = theme.preferenceName else { return nil }
+		self.id = id
+		self.name = theme.name
+		if theme.name == "Light" || theme.name == "Dark" {
+			self.shortTitle = "Default"
+		} else {
+			self.shortTitle = theme.name
+				.replacingOccurrences(of: " Light", with: "")
+				.replacingOccurrences(of: " Dark", with: "")
+				.replacingOccurrences(of: " Bright", with: "")
 		}
-		.padding(.horizontal, 24)
-		.padding(.vertical, 16)
-		.accessibilityIdentifier("appearancePreviewHeader")
+		self.isLight = (theme.editorBackground.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) > 0.55
+		let palette = theme.syntaxPalette
+		self.background = Color(nsColor: theme.editorBackground)
+		self.foreground = Color(nsColor: theme.editorForeground)
+		self.keyword = Color(nsColor: palette.keyword)
+		self.string = Color(nsColor: palette.string)
+		self.function = Color(nsColor: palette.function)
+		self.type = Color(nsColor: palette.type)
+		self.comment = Color(nsColor: palette.comment)
 	}
 }
 
-@available(macOS 13.0, *)
-private struct AppearanceModeCard: View
+enum AppearanceMode: Int, CaseIterable
 {
-	@Binding var selection: Int
+	case auto, light, dark
 
-	var body: some View
-	{
-		HStack {
-			Text("Appearance")
-			Spacer(minLength: 20)
-			HStack(spacing: 10) {
-				ForEach(AppearanceMode.allCases, id: \.rawValue) { mode in
-					AppearanceThumbnail(mode: mode, selected: selection == mode.rawValue) {
-						selection = mode.rawValue
-					}
-				}
-			}
-		}
-		.padding(.horizontal, 14)
-		.padding(.vertical, 10)
-		.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-	}
-}
-
-private enum AppearanceMode: Int, CaseIterable
-{
-	case system, light, dark
 	var title: String {
 		switch self {
-		case .system: return "System"
+		case .auto: return "Auto"
 		case .light: return "Light"
 		case .dark: return "Dark"
 		}
@@ -81,7 +57,30 @@ private enum AppearanceMode: Int, CaseIterable
 }
 
 @available(macOS 13.0, *)
-private struct AppearanceThumbnail: View
+struct AppearanceModeSelectorRow: View
+{
+	@Binding var selection: Int
+
+	var body: some View
+	{
+		HStack(alignment: .center, spacing: 16) {
+			Text("Appearance")
+			Spacer(minLength: 16)
+			HStack(spacing: 12) {
+				ForEach(AppearanceMode.allCases, id: \.rawValue) { mode in
+					AppearanceModeCard(mode: mode, selected: selection == mode.rawValue) {
+						selection = mode.rawValue
+					}
+				}
+			}
+		}
+		.padding(.vertical, 4)
+		.accessibilityIdentifier("appearanceModeSelector")
+	}
+}
+
+@available(macOS 13.0, *)
+private struct AppearanceModeCard: View
 {
 	let mode: AppearanceMode
 	let selected: Bool
@@ -90,20 +89,20 @@ private struct AppearanceThumbnail: View
 	var body: some View
 	{
 		Button(action: action) {
-			VStack(spacing: 5) {
+			VStack(spacing: 6) {
 				HStack(spacing: 0) {
-					if mode != .dark { MiniatureEditor(dark: false) }
-					if mode != .light { MiniatureEditor(dark: true) }
+					if mode != .dark { MiniatureDesktopWindow(dark: false) }
+					if mode != .light { MiniatureDesktopWindow(dark: true) }
 				}
-				.frame(width: 62, height: 40)
-				.clipShape(RoundedRectangle(cornerRadius: 6))
-				.padding(3)
+				.frame(width: 72, height: 46)
+				.clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 				.overlay {
-					RoundedRectangle(cornerRadius: 9)
-						.strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: selected ? 2 : 1)
+					RoundedRectangle(cornerRadius: 8, style: .continuous)
+						.strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.14),
+							lineWidth: selected ? 2.5 : 1)
 				}
 				Text(mode.title)
-					.font(.caption)
+					.font(.system(size: 12, weight: selected ? .medium : .regular))
 					.foregroundStyle(selected ? .primary : .secondary)
 			}
 		}
@@ -114,32 +113,146 @@ private struct AppearanceThumbnail: View
 }
 
 @available(macOS 13.0, *)
-private struct MiniatureEditor: View
+private struct MiniatureDesktopWindow: View
 {
 	let dark: Bool
 
 	var body: some View
 	{
-		VStack(alignment: .leading, spacing: 4) {
-			HStack(spacing: 2) {
-				Circle().fill(.red)
-				Circle().fill(.yellow)
-				Circle().fill(.green)
+		ZStack(alignment: .bottomTrailing) {
+			LinearGradient(
+				colors: dark
+					? [Color(red: 0.25, green: 0.20, blue: 0.48), Color(red: 0.08, green: 0.16, blue: 0.34)]
+					: [Color(red: 0.86, green: 0.91, blue: 0.99), Color(red: 0.28, green: 0.56, blue: 0.96)],
+				startPoint: .topLeading,
+				endPoint: .bottomTrailing
+			)
+			VStack(alignment: .leading, spacing: 4) {
+				RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+					.fill(dark ? Color(red: 0.16, green: 0.45, blue: 0.96) : Color(red: 0.22, green: 0.52, blue: 0.98))
+					.frame(height: 8)
+				Spacer(minLength: 0)
 			}
-			.frame(width: 18, height: 4)
-			HStack(alignment: .top, spacing: 4) {
-				RoundedRectangle(cornerRadius: 1).fill(dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08))
-					.frame(width: 7)
-				VStack(alignment: .leading, spacing: 3) {
-					Capsule().fill(dark ? Color.pink : Color.purple).frame(height: 2)
-					Capsule().fill(dark ? Color.cyan : Color.blue).frame(height: 2)
-					Capsule().fill(dark ? Color.white.opacity(0.6) : Color.black.opacity(0.4)).frame(height: 2)
+			.padding(.top, 7)
+			.padding(.horizontal, 6)
+
+			RoundedRectangle(cornerRadius: 5, style: .continuous)
+				.fill(dark ? Color(white: 0.14) : Color(white: 0.98))
+				.overlay(alignment: .topLeading) {
+					HStack(spacing: 2.5) {
+						Circle().fill(Color(red: 1.0, green: 0.37, blue: 0.34))
+						Circle().fill(Color(red: 1.0, green: 0.74, blue: 0.18))
+						Circle().fill(Color(red: 0.16, green: 0.78, blue: 0.25))
+					}
+					.frame(height: 4.5)
+					.padding(.top, 5)
+					.padding(.leading, 5)
 				}
+				.overlay {
+					RoundedRectangle(cornerRadius: 5, style: .continuous)
+						.strokeBorder(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.5)
+				}
+				.frame(height: 22)
+				.padding(.leading, 10)
+				.padding(.trailing, 4)
+				.padding(.bottom, 4)
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.accessibilityHidden(true)
+	}
+}
+
+@available(macOS 13.0, *)
+struct CodeThemeThumbnailStrip: View
+{
+	let title: String
+	let themes: [CodeThemeThumbnailItem]
+	let selectedID: String
+	let onSelect: (String) -> Void
+
+	var body: some View
+	{
+		HStack(alignment: .center, spacing: 14) {
+			Text(title)
+				.frame(width: 48, alignment: .leading)
+			ScrollView(.horizontal, showsIndicators: false) {
+				HStack(spacing: 10) {
+					ForEach(themes) { item in
+						CodeThemeThumbnailCard(item: item, selected: item.id == selectedID) {
+							onSelect(item.id)
+						}
+					}
+				}
+				.padding(.vertical, 4)
+				.padding(.horizontal, 2)
 			}
 		}
-		.padding(5)
-		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.background(dark ? Color(white: 0.14) : Color(white: 0.94))
-		.accessibilityHidden(true)
+		.accessibilityIdentifier("codeThemeStrip-\(title.lowercased())")
+	}
+}
+
+@available(macOS 13.0, *)
+private struct CodeThemeThumbnailCard: View
+{
+	let item: CodeThemeThumbnailItem
+	let selected: Bool
+	let action: () -> Void
+
+	var body: some View
+	{
+		Button(action: action) {
+			VStack(spacing: 6) {
+				ZStack(alignment: .topLeading) {
+					item.background
+					VStack(alignment: .leading, spacing: 4) {
+						HStack(spacing: 2.5) {
+							Circle().fill(Color(red: 1.0, green: 0.37, blue: 0.34))
+							Circle().fill(Color(red: 1.0, green: 0.74, blue: 0.18))
+							Circle().fill(Color(red: 0.16, green: 0.78, blue: 0.25))
+						}
+						.frame(height: 4)
+
+						VStack(alignment: .leading, spacing: 3) {
+							HStack(spacing: 3) {
+								Capsule().fill(item.keyword).frame(width: 14, height: 2.5)
+								Capsule().fill(item.type).frame(width: 18, height: 2.5)
+							}
+							HStack(spacing: 3) {
+								Spacer().frame(width: 4)
+								Capsule().fill(item.function).frame(width: 22, height: 2.5)
+								Capsule().fill(item.string).frame(width: 14, height: 2.5)
+							}
+							HStack(spacing: 3) {
+								Spacer().frame(width: 4)
+								Capsule().fill(item.comment).frame(width: 18, height: 2.5)
+								Capsule().fill(item.foreground.opacity(0.65)).frame(width: 12, height: 2.5)
+							}
+							HStack(spacing: 3) {
+								Capsule().fill(item.keyword).frame(width: 10, height: 2.5)
+								Capsule().fill(item.string).frame(width: 16, height: 2.5)
+							}
+						}
+					}
+					.padding(6)
+				}
+				.frame(width: 68, height: 44)
+				.clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+				.overlay {
+					RoundedRectangle(cornerRadius: 7, style: .continuous)
+						.strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.16),
+							lineWidth: selected ? 2.5 : 1)
+				}
+
+				Text(item.shortTitle)
+					.font(.system(size: 11.5, weight: selected ? .medium : .regular))
+					.foregroundStyle(selected ? .primary : .secondary)
+					.lineLimit(1)
+					.frame(maxWidth: 70)
+			}
+		}
+		.buttonStyle(.plain)
+		.help(item.name)
+		.accessibilityLabel("\(item.name) theme")
+		.accessibilityAddTraits(selected ? [.isSelected] : [])
 	}
 }

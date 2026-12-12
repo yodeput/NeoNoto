@@ -7,11 +7,12 @@ import SwiftUI
 
 enum SettingsPane: Int, CaseIterable, Identifiable
 {
-	case general, appearance, about
+	case general, editor, appearance, about
 	var id: Int { rawValue }
 	var title: String {
 		switch self {
 		case .general: return "General"
+		case .editor: return "Editor"
 		case .appearance: return "Appearance"
 		case .about: return "About"
 		}
@@ -19,6 +20,7 @@ enum SettingsPane: Int, CaseIterable, Identifiable
 	var symbol: String {
 		switch self {
 		case .general: return "gearshape"
+		case .editor: return "doc.text"
 		case .appearance: return "circle.lefthalf.filled"
 		case .about: return "info.circle"
 		}
@@ -56,8 +58,8 @@ struct SettingsRootView: View
 				Label(pane.title, systemImage: pane.symbol).tag(pane)
 			}
 			.listStyle(.sidebar)
-			.frame(width: 215)
-			.navigationSplitViewColumnWidth(min: 215, ideal: 215, max: 215)
+			.frame(width: 200)
+			.navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 200)
 			.toolbar(removing: .sidebarToggle)
 			.accessibilityLabel("Settings sections")
 		} detail: {
@@ -65,25 +67,8 @@ struct SettingsRootView: View
 				.id(navigation.currentPane)
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.navigationTitle(navigation.currentPane.title)
-				.toolbar {
-					ToolbarItem(placement: .navigation) {
-						ControlGroup {
-							Button(action: navigation.goBack) {
-								Label("Back", systemImage: "chevron.left")
-							}
-							.disabled(!navigation.canGoBack)
-							Button(action: navigation.goForward) {
-								Label("Forward", systemImage: "chevron.right")
-							}
-							.disabled(!navigation.canGoForward)
-						}
-						.controlGroupStyle(.navigation)
-						.labelStyle(.iconOnly)
-					}
-				}
 		}
-		.tint(.orange)
-		.frame(minWidth: 880, minHeight: 620)
+		.frame(minWidth: 700, minHeight: 520)
 	}
 }
 
