@@ -809,9 +809,11 @@ final class HUDInteractivePillView: NSView
 		label.translatesAutoresizingMaskIntoConstraints = false
 		addSubview(label)
 
+		let trailingConstraint = label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -5)
+		trailingConstraint.priority = NSLayoutConstraint.Priority(999)
 		NSLayoutConstraint.activate([
 			label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 5),
-			label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -5),
+			trailingConstraint,
 			label.topAnchor.constraint(equalTo: topAnchor, constant: 2),
 			label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 		])

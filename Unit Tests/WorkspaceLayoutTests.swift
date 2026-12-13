@@ -26,6 +26,11 @@ import Carbon
 @testable import NeoNoto
 
 @Suite(.serialized)
+enum SerializedAppKitTests {}
+
+extension SerializedAppKitTests
+{
+@Suite(.serialized)
 @MainActor
 struct EditorScrollerTests
 {
@@ -601,6 +606,7 @@ struct SettingsBehaviorTests
 		#expect(!labels.contains { $0.stringValue.contains("Bruno") })
 		#expect(descendants(content).compactMap { $0 as? NSButton }.contains { $0.title == "GitHub Repository" && $0.action != nil })
 	}
+}
 }
 
 @MainActor
@@ -1363,6 +1369,8 @@ final class WorkspaceLayoutTests: XCTestCase
 	}
 }
 
+extension SerializedAppKitTests
+{
 @Suite(.serialized)
 @MainActor
 struct FileIconTests
@@ -1417,8 +1425,10 @@ struct FileIconTests
 		window.isReleasedWhenClosed = false
 		window.appearance = NSAppearance(named: .aqua)
 		window.contentViewController = sidebar
+		window.setContentSize(NSSize(width: 280, height: 300))
 		window.orderFront(nil)
 		defer { window.close() }
+		window.layoutIfNeeded()
 		sidebar.view.layoutSubtreeIfNeeded()
 		let row = try #require(sidebar.row(for: url))
 		let cell = try #require(sidebar.tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileRowView)
@@ -2040,4 +2050,5 @@ struct TierOneAndTwoFeatureTests
 		let loaded = try #require(store.load())
 		#expect(loaded == sample)
 	}
+}
 }

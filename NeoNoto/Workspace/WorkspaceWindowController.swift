@@ -11,7 +11,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 	private(set) var editorSplitItem: NSSplitViewItem!
 	private(set) var findSidebarItem: NSSplitViewItem!
 
-	let session: DocumentSession
+	weak var session: DocumentSession?
 	let welcomeController = WelcomeViewController()
 	let editorPanelController = EditorPanelController()
 	private let shellController = TranslucentWindowShellController()
@@ -73,20 +73,20 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		welcomeController.newFromClipboard = { [weak self] in
 			self?.createNewDocumentFromClipboard()
 		}
-		editorPanelController.documentProvider = { [weak self] in self?.session.activeDocument }
+		editorPanelController.documentProvider = { [weak self] in self?.session?.activeDocument }
 		editorPanelController.tabDocumentsProvider = { [weak self] in
-			guard let self else { return [] }
-			var result = self.session.documents.filter { !$0.isSessionClosed }
-			for draft in self.session.recoveredDocuments where draft.fileURL == nil && !draft.isSessionClosed && !result.contains(where: { $0 === draft }) {
+			guard let self, let session = self.session else { return [] }
+			var result = session.documents.filter { !$0.isSessionClosed }
+			for draft in session.recoveredDocuments where draft.fileURL == nil && !draft.isSessionClosed && !result.contains(where: { $0 === draft }) {
 				result.append(draft)
 			}
 			return result
 		}
 		editorPanelController.activateDocument = { [weak self] document in
-			self?.session.activate(document)
+			self?.session?.activate(document)
 		}
 		editorPanelController.closeDocument = { [weak self] document in
-			self?.session.requestClose(document)
+			self?.session?.requestClose(document)
 		}
 		editorPanelController.newDocumentHandler = {
 			NSDocumentController.shared.newDocument(nil)
@@ -98,18 +98,18 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		if #available(macOS 26.0, *) { content.automaticallyAdjustsSafeAreaInsets = true }
 		splitViewController.addSplitViewItem(sidebar)
 		splitViewController.addSplitViewItem(content)
-		rightInspectorController.documentProvider = { [weak self] in self?.session.activeDocument }
-		rightInspectorController.editorProvider = { [weak self] in self?.session.activeDocument?.editorController?.textView }
+		rightInspectorController.documentProvider = { [weak self] in self?.session?.activeDocument }
+		rightInspectorController.editorProvider = { [weak self] in self?.session?.activeDocument?.editorController?.textView }
 		rightInspectorController.documentsProvider = { [weak self] in
-			guard let self else { return [] }
-			var result = self.session.documents.filter { !$0.isSessionClosed }
-			for draft in self.session.recoveredDocuments where draft.fileURL == nil && !draft.isSessionClosed && !result.contains(where: { $0 === draft }) {
+			guard let self, let session = self.session else { return [] }
+			var result = session.documents.filter { !$0.isSessionClosed }
+			for draft in session.recoveredDocuments where draft.fileURL == nil && !draft.isSessionClosed && !result.contains(where: { $0 === draft }) {
 				result.append(draft)
 			}
 			return result
 		}
 		rightInspectorController.activateDocumentHandler = { [weak self] document in
-			self?.session.activate(document)
+			self?.session?.activate(document)
 		}
 		rightInspectorController.closeHandler = { [weak self] in self?.toggleFindSidebar(nil) }
 		let findSidebar = NSSplitViewItem(viewController: rightInspectorController)
@@ -161,7 +161,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		let urls = WorkspaceFileDrop.supportedURLs(sender.draggingPasteboard)
 		sender.numberOfValidItemsForDrop = urls.count
 		let valid = !urls.isEmpty && sender.draggingSourceOperationMask.contains(.copy)
-		if session.activeDocument == nil { welcomeController.setDropHighlighted(valid) }
+		if session?.activeDocument == nil { welcomeController.setDropHighlighted(valid) }
 		return valid ? .copy : []
 	}
 
@@ -262,7 +262,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		defer { isAutoCollapsingSidebars = false }
 
 		if collapseRight {
-			window.makeFirstResponder(session.activeDocument?.editorController?.textView)
+			window.makeFirstResponder(session?.activeDocument?.editorController?.textView)
 		}
 		if animated && shouldAnimateTransitions {
 			NSAnimationContext.runAnimationGroup { context in
@@ -357,7 +357,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 	@IBAction func toggleFindSidebar(_ sender: Any?)
 	{
 		if !findSidebarItem.isCollapsed {
-			window?.makeFirstResponder(session.activeDocument?.editorController?.textView)
+			window?.makeFirstResponder(session?.activeDocument?.editorController?.textView)
 		}
 		setSidebarCollapsed(findSidebarItem, collapsed: !findSidebarItem.isCollapsed)
 	}
@@ -572,7 +572,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 
 	func windowShouldClose(_ sender: NSWindow) -> Bool
 	{
-		do { try session.prepareToCloseWindow() }
+		do { try session?.prepareToCloseWindow() }
 		catch { NSApp.presentError(error); return false }
 		return true
 	}
@@ -1134,7 +1134,7 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 	{
 		var result: [QuickOpenItem] = []
 		var seenURLs = Set<URL>()
-		let openDocs = workspace.session.documents.filter { !$0.isSessionClosed }
+		let openDocs = (workspace.session?.documents ?? []).filter { !$0.isSessionClosed }
 		for doc in openDocs {
 			let title = doc.fileURL?.lastPathComponent ?? doc.displayName ?? "Untitled"
 			let subtitle: String
@@ -1159,7 +1159,7 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 
 	private func symbolItems() -> [QuickOpenItem]
 	{
-		guard let doc = workspace.session.activeDocument,
+		guard let doc = workspace.session?.activeDocument,
 		      let editor = doc.editorController?.textView else { return [] }
 		let language = editor.syntaxLanguage ?? EditorLanguage.detect(url: doc.fileURL ?? editor.documentURL)
 		return DocumentOutlineScanner.scan(text: editor.string, language: language).map { item in
@@ -1169,7 +1169,7 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 
 	private func commandItems() -> [QuickOpenItem]
 	{
-		let doc = workspace.session.activeDocument
+		let doc = workspace.session?.activeDocument
 		let editor = doc?.editorController?.textView
 		var list: [QuickOpenItem] = [
 			QuickOpenItem(title: "New Document", subtitle: "File", symbolName: "doc.badge.plus", shortcut: "⌘N", kind: .command { NSDocumentController.shared.newDocument(nil) }),
@@ -1244,11 +1244,11 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 		dismiss()
 		switch item.kind {
 		case let .openDocument(doc):
-			workspace.session.activate(doc)
+			workspace.session?.activate(doc)
 		case let .recentFile(url):
 			workspace.filesSidebarController.openURL(url)
 		case let .outlineSymbol(outline, doc):
-			workspace.session.activate(doc)
+			workspace.session?.activate(doc)
 			if let editor = doc.editorController?.textView,
 			   NSMaxRange(outline.range) <= (editor.string as NSString).length {
 				editor.setSelectedRange(outline.range)
@@ -1256,7 +1256,7 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 				editor.showFindIndicator(for: outline.range)
 			}
 		case let .goToLine(line):
-			if let editor = workspace.session.activeDocument?.editorController?.textView {
+			if let editor = workspace.session?.activeDocument?.editorController?.textView {
 				let ns = editor.string as NSString
 				var currentLine = 1
 				var loc = 0

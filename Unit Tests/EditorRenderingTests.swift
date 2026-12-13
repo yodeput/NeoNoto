@@ -23,7 +23,9 @@ import XCTest
 import Testing
 @testable import NeoNoto
 
-@Suite("Syntax colors")
+extension SerializedAppKitTests
+{
+@Suite("Syntax colors", .serialized)
 struct SyntaxColorTests
 {
 	@Test(arguments: EditorLanguage.allCases.filter { $0 != .plainText })
@@ -131,6 +133,7 @@ struct SyntaxColorTests
 		#expect(layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 0, effectiveRange: nil) == nil)
 	}
 }
+}
 
 @MainActor
 class EditorRenderingTests: XCTestCase
@@ -186,6 +189,8 @@ class EditorRenderingTests: XCTestCase
 	}
 }
 
+extension SerializedAppKitTests
+{
 @Suite("Editor minimap", .serialized)
 struct MinimapRenderingTests
 {
@@ -335,4 +340,5 @@ struct MinimapRenderingTests
 		#expect(callout.frame.maxX <= minimap.frame.minX - 4)
 		#expect(callout.hitTest(NSPoint(x: callout.bounds.midX, y: callout.bounds.midY)) == nil)
 	}
+}
 }

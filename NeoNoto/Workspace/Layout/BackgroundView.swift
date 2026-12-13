@@ -33,13 +33,16 @@ class BackgroundView: NSView
 	var matchesContainerCornerRadius: Bool = false {
 		didSet {
 			guard matchesContainerCornerRadius != oldValue else { return }
+			#if compiler(>=6.4)
 			if #available(macOS 27.0, *) {
 				invalidateCornerConfiguration()
 			}
+			#endif
 			applyResolvedCornerRadius()
 		}
 	}
 
+	#if compiler(>=6.4)
 	@available(macOS 27.0, *)
 	override var cornerConfiguration: NSViewCornerConfiguration?
 	{
@@ -53,6 +56,7 @@ class BackgroundView: NSView
 		super.viewDidChangeEffectiveCornerRadii()
 		applyResolvedCornerRadius()
 	}
+	#endif
 
 	override func viewDidChangeEffectiveAppearance()
 	{
@@ -99,6 +103,7 @@ class BackgroundView: NSView
 		layer?.cornerCurve = .continuous
 		layer?.masksToBounds = true
 		applyFloatingBorder()
+		#if compiler(>=6.4)
 		if #available(macOS 27.0, *), let radii = effectiveCornerRadii {
 			let resolved = max(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight)
 			if resolved > 0 {
@@ -106,6 +111,7 @@ class BackgroundView: NSView
 				return
 			}
 		}
+		#endif
 		if #available(macOS 26.0, *) {
 			layer?.cornerRadius = 16
 		} else {

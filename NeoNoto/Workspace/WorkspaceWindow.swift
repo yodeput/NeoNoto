@@ -24,8 +24,8 @@ import Cocoa
 /// The single native window forwards editor commands to its active document's editor.
 final class WorkspaceWindow: NSWindow
 {
-	var session: DocumentSession { (windowController as! WorkspaceWindowController).session }
-	var editorController: EditorViewController? { session.activeDocument?.editorController }
+	var session: DocumentSession? { (windowController as? WorkspaceWindowController)?.session }
+	var editorController: EditorViewController? { session?.activeDocument?.editorController }
 	var textView: EditorView! { editorController?.textView }
 	var editorPane: NSView? { editorController?.view }
 	var currentInfoBarController: InfoBar? { editorController?.currentInfoBarController }

@@ -56,8 +56,9 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	private weak var panelSpaceItem: NSToolbarItem?
 	private var customizationObservation: NSKeyValueObservation?
 	private var isNormalizingToolbar = false
+	private var pendingToolbarNormalization = false
 	private var collapsedToolbarItemIDs: Set<String> = []
-	private var session: DocumentSession { workspace.session }
+	private var session: DocumentSession? { workspace.session }
 
 	init(workspace: WorkspaceWindowController)
 	{
@@ -163,8 +164,11 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 
 	private func scheduleToolbarNormalization()
 	{
+		guard !isNormalizingToolbar, !pendingToolbarNormalization else { return }
+		pendingToolbarNormalization = true
 		DispatchQueue.main.async { [weak self] in
 			guard let self else { return }
+			self.pendingToolbarNormalization = false
 			self.normalizeToolbarAlignmentSpacer()
 			self.updateState()
 			self.updatePanelAlignment()
@@ -208,7 +212,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	{
 		let menu = NSMenu(title: "More Editor Tools")
 		menu.autoenablesItems = false
-		let hasDocument = session.activeDocument != nil
+		let hasDocument = session?.activeDocument != nil
 		for item in collapsedItems {
 			let raw = item.itemIdentifier.rawValue
 			if raw == "Editor.Indentation" {
@@ -367,11 +371,11 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 
 	func updateState()
 	{
-		if searchedDocument !== session.activeDocument {
+		if searchedDocument !== session?.activeDocument {
 			collapseSearch()
-			searchedDocument = session.activeDocument
+			searchedDocument = session?.activeDocument
 		}
-		let hasDocument = session.activeDocument != nil
+		let hasDocument = session?.activeDocument != nil
 		for item in workspace.window?.toolbar?.items ?? [] where item.itemIdentifier.rawValue.hasPrefix("Editor.") {
 			item.isEnabled = hasDocument
 			(item.view as? NSControl)?.isEnabled = hasDocument
@@ -399,7 +403,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			overflowItem = menuItem
 		}
 		if item.itemIdentifier.rawValue.hasPrefix("Editor.") {
-			let hasDocument = session.activeDocument != nil
+			let hasDocument = session?.activeDocument != nil
 			item.isEnabled = hasDocument
 			(item.view as? NSControl)?.isEnabled = hasDocument
 			item.view?.alphaValue = hasDocument ? 1.0 : 0.32
@@ -484,7 +488,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			menuRep.target = self
 			item.menuFormRepresentation = menuRep
 			if flag {
-				let hasDocument = session.activeDocument != nil
+				let hasDocument = session?.activeDocument != nil
 				item.isEnabled = hasDocument
 				button.isEnabled = hasDocument
 				searchItem = item
@@ -517,7 +521,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			menuRep.submenu = submenu
 			item.menuFormRepresentation = menuRep
 			if flag {
-				let hasDocument = session.activeDocument != nil
+				let hasDocument = session?.activeDocument != nil
 				item.isEnabled = hasDocument
 				control.isEnabled = hasDocument
 			}
@@ -543,7 +547,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		item.autovalidates = false
 		item.visibilityPriority = identifier.rawValue.hasPrefix("Window.") ? .high : .low
 		if flag && identifier.rawValue.hasPrefix("Editor.") {
-			item.isEnabled = session.activeDocument != nil
+			item.isEnabled = session?.activeDocument != nil
 		}
 		return item
 	}
@@ -553,12 +557,12 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	{
 		workspace.toggleFindSidebar(sender)
 		if workspace.findSidebarItem.isCollapsed && searchField.stringValue.isEmpty {
-			session.activeDocument?.editorController?.textView?.highlightedSearchRanges = []
+			session?.activeDocument?.editorController?.textView?.highlightedSearchRanges = []
 		}
 	}
 	@IBAction private func expandSearch(_ sender: Any?)
 	{
-		guard session.activeDocument != nil, let anchor = (sender as? NSView) ?? searchItem?.view, anchor.window != nil else { return }
+		guard session?.activeDocument != nil, let anchor = (sender as? NSView) ?? searchItem?.view, anchor.window != nil else { return }
 		if searchPopover.isShown { searchPopover.performClose(sender); return }
 		searchPopover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 		searchPopover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
@@ -573,7 +577,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		searchMatchLabel.isHidden = true
 		searchedDocument?.editorController?.textView?.highlightedSearchRanges = []
 		if workspace.findSidebarItem.isCollapsed {
-			session.activeDocument?.editorController?.textView?.highlightedSearchRanges = []
+			session?.activeDocument?.editorController?.textView?.highlightedSearchRanges = []
 		}
 	}
 
@@ -593,13 +597,13 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	{
 		if searchField.stringValue.isEmpty {
 			collapseSearch()
-			workspace.window?.makeFirstResponder(session.activeDocument?.editorController?.textView)
+			workspace.window?.makeFirstResponder(session?.activeDocument?.editorController?.textView)
 		} else { findMatch(advance: true) }
 	}
 	@IBAction private func navigateSearch(_ sender: NSSegmentedControl) { findMatch(advance: true, backwards: sender.selectedSegment == 0) }
 	private func findMatch(advance: Bool, backwards: Bool = false)
 	{
-		guard let editor = session.activeDocument?.editorController?.textView else { return }
+		guard let editor = session?.activeDocument?.editorController?.textView else { return }
 		guard !searchField.stringValue.isEmpty else {
 			searchMatchLabel.stringValue = ""
 			searchMatchLabel.isHidden = true
@@ -645,20 +649,20 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	{
 		guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
 		collapseSearch()
-		workspace.window?.makeFirstResponder(session.activeDocument?.editorController?.textView)
+		workspace.window?.makeFirstResponder(session?.activeDocument?.editorController?.textView)
 		return true
 	}
 	@IBAction private func changeIndentation(_ sender: NSSegmentedControl)
 	{
-		if sender.selectedSegment == 0 { session.activeDocument?.decreaseIndentation(sender) }
-		else if sender.selectedSegment == 1 { session.activeDocument?.increaseIndentation(sender) }
+		if sender.selectedSegment == 0 { session?.activeDocument?.decreaseIndentation(sender) }
+		else if sender.selectedSegment == 1 { session?.activeDocument?.increaseIndentation(sender) }
 	}
-	@IBAction private func decreaseIndentationFromMenu(_ sender: Any?) { session.activeDocument?.decreaseIndentation(sender) }
-	@IBAction private func increaseIndentationFromMenu(_ sender: Any?) { session.activeDocument?.increaseIndentation(sender) }
-	@IBAction private func toggleInvisibles(_ sender: Any?) { session.activeDocument?.editorController?.toggleShowInvisibles(sender) }
-	@IBAction private func goToLine(_ sender: Any?) { session.activeDocument?.editorController?.jumpToALine(sender) }
-	@IBAction private func toggleLineNumbers(_ sender: Any?) { session.activeDocument?.editorController?.toggleLineNumbers(sender) }
-	@IBAction private func toggleMinimap(_ sender: Any?) { session.activeDocument?.editorController?.toggleMinimap(sender) }
+	@IBAction private func decreaseIndentationFromMenu(_ sender: Any?) { session?.activeDocument?.decreaseIndentation(sender) }
+	@IBAction private func increaseIndentationFromMenu(_ sender: Any?) { session?.activeDocument?.increaseIndentation(sender) }
+	@IBAction private func toggleInvisibles(_ sender: Any?) { session?.activeDocument?.editorController?.toggleShowInvisibles(sender) }
+	@IBAction private func goToLine(_ sender: Any?) { session?.activeDocument?.editorController?.jumpToALine(sender) }
+	@IBAction private func toggleLineNumbers(_ sender: Any?) { session?.activeDocument?.editorController?.toggleLineNumbers(sender) }
+	@IBAction private func toggleMinimap(_ sender: Any?) { session?.activeDocument?.editorController?.toggleMinimap(sender) }
 }
 
 /// Search operates on immutable UTF-16 snapshots; replacements go through NSTextView's undo system.
