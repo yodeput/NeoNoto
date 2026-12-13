@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install — NeoNoto</title>
+<meta name="description" content="Download NeoNoto for Apple Silicon, Intel, or Universal macOS, install via Homebrew, and approve first launch on macOS 15+.">
+<link rel="icon" type="image/png" href="./assets/favicon.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="container">
+
+  <div class="nav-sticky">
+    <header class="nav-pill">
+      <a class="brand" href="./index.html">
+        <img src="./assets/icon.png" alt="NeoNoto">
+        <span>NeoNoto</span>
+      </a>
+      <nav class="nav-segments" aria-label="Site navigation">
+        <a class="seg-link" href="./index.html">Overview</a>
+        <a class="seg-link active" href="./install.html">Install</a>
+        <a class="seg-link" href="./releases.html">Releases</a>
+      </nav>
+      <a class="nav-cta" data-download-auto="nav" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg">Download</a>
+    </header>
+  </div>
+
+  <main style="display:flex; flex-direction:column; gap:24px;">
+    <section class="download-card">
+      <div class="dl-top">
+        <div>
+          <h1>Install NeoNoto <span data-version>1.0.0</span></h1>
+          <p>Requires macOS 12.0 Monterey or later · Liquid Glass on macOS 26+</p>
+        </div>
+        <span class="detect-badge" data-detect-badge>macOS 12+ · Universal</span>
+      </div>
+
+      <div class="dl-actions">
+        <a class="pill-primary" data-download-auto="hero" style="width:100%;" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg">Download for macOS · v1.0.0</a>
+        <div class="cmd-pill">
+          <span>brew install --cask yodeput/tap/neonoto</span>
+          <button type="button" class="copy-btn" onclick="copyCmd('brew install --cask yodeput/tap/neonoto', this)">Copy</button>
+        </div>
+      </div>
+
+      <div class="dmg-grid">
+        <a class="dmg-tile" data-dmg-tile="arm64" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-arm64.dmg">
+          <strong>Apple Silicon <span class="detect-badge" data-dmg-rec style="display:none;">For this Mac</span></strong>
+          <span data-dmg-meta>NeoNoto-1.0.0-arm64.dmg · 10.8 MB</span>
+        </a>
+        <a class="dmg-tile" data-dmg-tile="intel" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-intel.dmg">
+          <strong>Intel Mac <span class="detect-badge" data-dmg-rec style="display:none;">For this Mac</span></strong>
+          <span data-dmg-meta>NeoNoto-1.0.0-intel.dmg · 10.8 MB</span>
+        </a>
+        <a class="dmg-tile" data-dmg-tile="universal" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg">
+          <strong>Universal <span class="detect-badge" data-dmg-rec style="display:none;">Recommended</span></strong>
+          <span data-dmg-meta>NeoNoto-1.0.0-universal.dmg · 12.5 MB</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="download-card">
+      <div class="gk-head">
+        <span>First launch on macOS 15+ (Gatekeeper)</span>
+        <span class="gk-badge">Unnotarized open-source build</span>
+      </div>
+      <p style="margin:0; font-size:13.5px; line-height:1.56; color:var(--muted);">
+        NeoNoto is ad-hoc signed without a paid Apple Developer ID. When downloaded through a browser, macOS flags the app on first launch. Approve it once using either method below:
+      </p>
+      <div class="gk-panel">
+        <strong style="font-size:13px;">Option 1 — System Settings</strong>
+        <ol class="gk-steps">
+          <li>Drag <strong>NeoNoto.app</strong> into <strong>Applications</strong> and open it once.</li>
+          <li>Click <strong>Done</strong> on the macOS warning dialog.</li>
+          <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll to Security, and click <strong>Open Anyway</strong>.</li>
+        </ol>
+      </div>
+      <div class="gk-panel">
+        <strong style="font-size:13px;">Option 2 — Terminal (one-time)</strong>
+        <div class="cmd-pill">
+          <span>xattr -dr com.apple.quarantine /Applications/NeoNoto.app</span>
+          <button type="button" class="copy-btn" onclick="copyCmd('xattr -dr com.apple.quarantine /Applications/NeoNoto.app', this)">Copy</button>
+        </div>
+        <p>Once approved, future in-app updates delivered by Sparkle 2 (EdDSA-signed) open cleanly without repeating this step.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>NeoNoto · Forked from <a href="https://www.brunophilipe.com/software/noto" rel="noopener">Noto</a> by Bruno Philipe · GNU GPLv3</span>
+    <div class="footer-links">
+      <a href="./index.html">Overview</a>
+      <a href="./install.html">Install</a>
+      <a href="./releases.html">Releases</a>
+      <a href="./appcast.xml">Appcast</a>
+      <a href="https://github.com/yodeput/NeoNoto" rel="noopener">GitHub</a>
+    </div>
+  </footer>
+
+</div>
+<script src="./app.js"></script>
+</body>
+</html>

@@ -234,7 +234,41 @@ jobs:
           XML
           cat site/appcast.xml
 
-      - name: Publish appcast to GitHub Pages
+          PUBLISHED_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          SIZE_ARM64="${LEN_ARM64:-$(stat -f%z "NeoNoto-${VERSION}-arm64.dmg")}"
+          SIZE_INTEL="${LEN_INTEL:-$(stat -f%z "NeoNoto-${VERSION}-intel.dmg")}"
+          SIZE_UNIVERSAL="${LEN_UNIVERSAL:-$(stat -f%z "NeoNoto-${VERSION}-universal.dmg")}"
+          cat > site/release.json <<JSON
+          {
+            "version": "${VERSION}",
+            "tag": "${TAG}",
+            "publishedAt": "${PUBLISHED_AT}",
+            "releaseUrl": "https://github.com/${REPO}/releases/tag/${TAG}",
+            "notesUrl": "${NOTES_URL}",
+            "assets": {
+              "universal": {
+                "label": "Universal",
+                "file": "NeoNoto-${VERSION}-universal.dmg",
+                "url": "${BASE}/NeoNoto-${VERSION}-universal.dmg",
+                "size": ${SIZE_UNIVERSAL}
+              },
+              "arm64": {
+                "label": "Apple Silicon",
+                "file": "NeoNoto-${VERSION}-arm64.dmg",
+                "url": "${BASE}/NeoNoto-${VERSION}-arm64.dmg",
+                "size": ${SIZE_ARM64}
+              },
+              "intel": {
+                "label": "Intel",
+                "file": "NeoNoto-${VERSION}-intel.dmg",
+                "url": "${BASE}/NeoNoto-${VERSION}-intel.dmg",
+                "size": ${SIZE_INTEL}
+              }
+            }
+          }
+          JSON
+
+      - name: Publish website and appcast to GitHub Pages
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -250,13 +284,17 @@ jobs:
             mkdir -p "$PAGES"
             git -C "$PAGES" init -b gh-pages .
           fi
-          rm -rf "$PAGES/releases"
-          cp -R site/releases "$PAGES/releases"
+          if [ -d website ]; then
+            cp -R website/. "$PAGES/"
+          fi
+          mkdir -p "$PAGES/releases"
+          cp -R site/releases/. "$PAGES/releases/"
           cp site/appcast.xml "$PAGES/appcast.xml"
+          cp site/release.json "$PAGES/release.json"
           git -C "$PAGES" config user.name "github-actions[bot]"
           git -C "$PAGES" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C "$PAGES" add appcast.xml releases
-          git -C "$PAGES" commit -m "appcast for ${TAG}" || echo "no changes to publish"
+          git -C "$PAGES" add -A
+          git -C "$PAGES" commit -m "website & appcast for ${TAG}" || echo "no changes to publish"
           git -C "$PAGES" push "$REPO_URL" gh-pages
 
       - name: Publish Homebrew cask to tap

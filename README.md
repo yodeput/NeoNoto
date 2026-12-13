@@ -24,7 +24,7 @@ The cask installs the universal build (Apple silicon and Intel) and `brew upgrad
 
 Grab the DMG for your Mac from the [latest release](https://github.com/yodeput/NeoNoto/releases/latest): `-arm64` for Apple silicon, `-intel` for Intel Macs, or `-universal` for both. Drag `NeoNoto.app` into `Applications`.
 
-> Builds are not notarized. On first launch, right-click the app and choose **Open**.
+> Builds are ad-hoc signed and not notarized. On first launch on macOS 15+, click **Done** on the Gatekeeper alert, then open **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/NeoNoto.app` once in Terminal.
 
 ## Features
 
@@ -51,7 +51,7 @@ The workflow builds three DMGs, **Apple silicon** (`-arm64`), **Intel** (`-intel
 * a GitHub Release with all three `NeoNoto-<version>-{arm64,intel,universal}.dmg` downloads, and
 * the appcast + release notes to GitHub Pages (`https://yodeput.github.io/NeoNoto/appcast.xml`), which the built-in Sparkle 2 updater checks automatically.
 
-> No Apple Developer Program membership is required: builds are ad-hoc signed. A DMG downloaded through a browser is quarantined by Gatekeeper, so on first launch right-click the app and choose **Open** (or use *System Settings → Privacy & Security → Open Anyway*). The Sparkle EdDSA signature still guarantees the integrity of app updates.
+> No Apple Developer Program membership is required: builds are ad-hoc signed. A DMG downloaded through a browser is quarantined by Gatekeeper, so on first launch on macOS 15+ click **Done** → *System Settings → Privacy & Security → Open Anyway* (or run `xattr -dr com.apple.quarantine /Applications/NeoNoto.app`). The Sparkle EdDSA signature still guarantees the integrity of app updates.
 
 The `SPARKLE_PRIVATE_KEY` repository secret holds the EdDSA private key (a backup copy is at `~/.NeoNoto-sparkle-private-key.txt`). If it is ever lost, generate a new key pair with Sparkle's `generate_keys`, update `SUPublicEDKey` in `Info.plist`, and ship it with the next release.
 
