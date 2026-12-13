@@ -1051,11 +1051,7 @@
 			<string>NeoNoto.Document</string>
 			<key>NSIsRelatedItemType</key>
 			<true/>
-			<key>SUPublicEDKey</key>
-	<string>2BpZErSo1c6UVgpQqJuAj5SdYFf14ykuVdvTXTV/JVE=</string>
-	<key>SUFeedURL</key>
-	<string>https://yodeput.github.io/NeoNoto/appcast.xml</string>
-</dict>
+		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
@@ -1101,5 +1097,9 @@
 			<string>Any</string>
 		</dict>
 	</dict>
+	<key>SUFeedURL</key>
+	<string>https://yodeput.github.io/NeoNoto/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>2BpZErSo1c6UVgpQqJuAj5SdYFf14ykuVdvTXTV/JVE=</string>
 </dict>
 </plist>

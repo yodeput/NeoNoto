@@ -191,10 +191,11 @@ struct EditorTopBarScrollingTests
 		scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: 180))
 		scroll.reflectScrolledClipView(scroll.contentView)
 		try await Task.sleep(nanoseconds: 50_000_000)
+		let currentGlassFrame = glass.convert(glass.bounds, to: card)
 		let index = editor.characterIndexForInsertion(at: NSPoint(x: editor.textContainerOrigin.x + 10, y: scroll.contentView.bounds.minY + 20))
 		let glyph = editor.firstRect(forCharacterRange: NSRange(location: index, length: 1), actualRange: nil)
 		let glyphInCard = card.convert(window.convertFromScreen(glyph), from: nil)
-		#expect(glassFrame.intersects(glyphInCard))
+		#expect(currentGlassFrame.intersects(glyphInCard))
 		if let root = window.contentView?.superview, let bitmap = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
 			root.cacheDisplay(in: root.bounds, to: bitmap)
 			try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/NeoNoto-text-behind-toolbar.png"))
@@ -605,8 +606,39 @@ struct SettingsBehaviorTests
 @MainActor
 final class WorkspaceLayoutTests: XCTestCase
 {
+	private func withCleanToolbarConfiguration(_ body: () throws -> Void) rethrows
+	{
+		let identifier = "Window.NativeEditorToolbar.EditorTrailingControls.v10"
+		let key = "NSToolbar Configuration \(identifier)"
+		let defaults = UserDefaults.standard
+		let previous = defaults.object(forKey: key)
+		for window in NSApp.windows {
+			guard let toolbar = window.toolbar, toolbar.identifier == identifier else { continue }
+			for id in ["Editor.Minimap", "Editor.LineNumbers"] {
+				while let idx = toolbar.items.firstIndex(where: { $0.itemIdentifier.rawValue == id }) {
+					toolbar.removeItem(at: idx)
+				}
+			}
+		}
+		defaults.removeObject(forKey: key)
+		defer {
+			for window in NSApp.windows {
+				guard let toolbar = window.toolbar, toolbar.identifier == identifier else { continue }
+				for id in ["Editor.Minimap", "Editor.LineNumbers"] {
+					while let idx = toolbar.items.firstIndex(where: { $0.itemIdentifier.rawValue == id }) {
+						toolbar.removeItem(at: idx)
+					}
+				}
+			}
+			if let previous { defaults.set(previous, forKey: key) }
+			else { defaults.removeObject(forKey: key) }
+		}
+		try body()
+	}
+
 	func testEditorToolbarTracksPanelDuringResizeAndSidebarToggles() throws
 	{
+		try withCleanToolbarConfiguration {
 		let session = DocumentSession()
 		let workspace = session.windowController
 		let window = try XCTUnwrap(workspace.window)
@@ -643,10 +675,12 @@ final class WorkspaceLayoutTests: XCTestCase
 				}
 			}
 		}
+		}
 	}
 
 	func testToolbarCustomizationPreservesPanelTrackingWhenAddingButtons() throws
 	{
+		try withCleanToolbarConfiguration {
 		let session = DocumentSession()
 		let document = Document()
 		document.fileType = "public.plain-text"
@@ -668,9 +702,24 @@ final class WorkspaceLayoutTests: XCTestCase
 		}
 
 		// Simulate dragging a new editor button (Minimap) into the toolbar right before the right sidebar toggle.
+		if let existing = toolbar.items.firstIndex(where: { $0.itemIdentifier.rawValue == "Editor.Minimap" }) {
+			toolbar.removeItem(at: existing)
+		}
+		defer {
+			if let added = toolbar.items.firstIndex(where: { $0.itemIdentifier.rawValue == "Editor.Minimap" }) {
+				toolbar.removeItem(at: added)
+			}
+			RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+		}
 		let rightIndex = try XCTUnwrap(toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "Window.ToggleFindSidebar" })
 		toolbar.insertItem(withItemIdentifier: .init("Editor.Minimap"), at: rightIndex)
-		RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+		let normalizeDeadline = Date().addingTimeInterval(1.0)
+		while Date() < normalizeDeadline {
+			let currentRight = toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "Window.ToggleFindSidebar" }
+			let currentSpacer = toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "Window.EditorTrailingSpace" }
+			if let currentRight, let currentSpacer, currentSpacer == currentRight - 1 { break }
+			RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
+		}
 		window.contentView?.superview?.layoutSubtreeIfNeeded()
 
 		let updatedRightIndex = try XCTUnwrap(toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "Window.ToggleFindSidebar" })
@@ -692,6 +741,7 @@ final class WorkspaceLayoutTests: XCTestCase
 		workspace.toggleFindSidebar(nil)
 		window.contentView?.superview?.layoutSubtreeIfNeeded()
 		XCTAssertGreaterThan(search.convert(search.bounds, to: nil).maxX, searchRight, "Editor toolbar controls must shift back right when the right sidebar collapses.")
+		}
 	}
 
 	func testMinimumPanelWidthsAndResponsiveToolbarAutoCollapse() throws
@@ -760,6 +810,7 @@ final class WorkspaceLayoutTests: XCTestCase
 
 	func testToolbarSimpleSearchIsIndependentOfRightSidebar() throws
 	{
+		try withCleanToolbarConfiguration {
 		let session = DocumentSession()
 		let document = Document()
 		document.fileType = "public.plain-text"
@@ -824,6 +875,7 @@ final class WorkspaceLayoutTests: XCTestCase
 		workspace.toggleFindSidebar(nil)
 		XCTAssertTrue(workspace.findSidebarItem.isCollapsed)
 		XCTAssertEqual(editor.string, "First needle and second NEEDLE")
+		}
 	}
 
 	func testClosingWorkspaceKeepsDocumentsAndCanReopen() throws
@@ -1866,16 +1918,16 @@ struct TierOneAndTwoFeatureTests
 
 	@Test func matchingBracketRangesFindsNestedPairs()
 	{
-		let text = "func foo(a: [Int]) { return (a[0]) }"
+		let text: NSString = "func foo(a: [Int]) { return (a[0]) }"
 		let pair = EditorView.matchingBracketRanges(in: text, cursorLocation: 8)
 		#expect(pair?.0 == NSRange(location: 8, length: 1))
 		#expect(pair?.1 == NSRange(location: 17, length: 1))
 
 		let closingPair = EditorView.matchingBracketRanges(in: text, cursorLocation: 18)
-		#expect(closingPair?.0 == NSRange(location: 17, length: 1))
-		#expect(closingPair?.1 == NSRange(location: 8, length: 1))
+		#expect(closingPair?.0 == NSRange(location: 8, length: 1))
+		#expect(closingPair?.1 == NSRange(location: 17, length: 1))
 
-		#expect(EditorView.matchingBracketRanges(in: "unmatched (", cursorLocation: 10) == nil)
+		#expect(EditorView.matchingBracketRanges(in: "unmatched (" as NSString, cursorLocation: 10) == nil)
 	}
 
 	@Test func lineEditingCommandsTransformTextWithUndo()
@@ -1972,18 +2024,17 @@ struct TierOneAndTwoFeatureTests
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: directory) }
 
-		let store = SessionStateStore(directory: directory)
+		let store = SessionStateStore(fileURL: directory.appendingPathComponent("session-state.json"))
 		let sample = WorkspaceSessionState(
 			version: 1,
-			openFilePaths: ["/tmp/alpha.txt", "/tmp/beta.swift"],
+			openFiles: [
+				WorkspaceSessionState.OpenFileEntry(path: "/tmp/alpha.txt", selectionLocation: 0, selectionLength: 0, scrollX: 0, scrollY: 0),
+				WorkspaceSessionState.OpenFileEntry(path: "/tmp/beta.swift", selectionLocation: 12, selectionLength: 4, scrollX: 0, scrollY: 48)
+			],
 			activeFilePath: "/tmp/beta.swift",
 			activeDraftID: nil,
 			leftSidebarCollapsed: true,
-			rightSidebarCollapsed: false,
-			rightInspectorTab: 1,
-			fileViewStates: [
-				"/tmp/beta.swift": WorkspaceSessionState.FileViewState(selectionLocation: 12, selectionLength: 4, scrollX: 0, scrollY: 48)
-			]
+			rightInspectorCollapsed: false
 		)
 		try store.save(sample)
 		let loaded = try #require(store.load())

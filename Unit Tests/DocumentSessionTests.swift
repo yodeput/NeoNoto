@@ -353,7 +353,14 @@ final class DocumentSessionTests: XCTestCase
 		window.setContentSize(NSSize(width: 760, height: 400))
 		window.contentView?.layoutSubtreeIfNeeded()
 		let position = (editor.string as NSString).length - 10
+		if let layout = editor.layoutManager, let container = editor.textContainer {
+			layout.ensureLayout(for: container)
+		}
 		editor.setSelectedRange(NSRange(location: position, length: 0))
+		editor.scrollRangeToVisible(NSRange(location: position, length: 0))
+		// The shared workspace window grows to fit short documents; let that resize land before sampling.
+		RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+		window.contentView?.layoutSubtreeIfNeeded()
 		editor.scrollRangeToVisible(NSRange(location: position, length: 0))
 		let origin = try XCTUnwrap(editor.enclosingScrollView).contentView.bounds.origin
 		let firstEncoding = first.encoding

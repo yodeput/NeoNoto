@@ -119,8 +119,11 @@ struct SyntaxColorTests
 		editor.syntaxLanguage = .swift
 		editor.configureSyntax(theme: DarkEditorTheme())
 		let before = try #require(editor.textStorage).copy() as? NSAttributedString
-		try await Task.sleep(nanoseconds: 400_000_000)
 		let layout = try #require(editor.layoutManager)
+		let deadline = Date().addingTimeInterval(5.0)
+		while layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 0, effectiveRange: nil) == nil && Date() < deadline {
+			try await Task.sleep(nanoseconds: 25_000_000)
+		}
 		#expect(layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 0, effectiveRange: nil) != nil)
 		let original = try #require(before)
 		#expect(editor.textStorage?.isEqual(to: original) == true)

@@ -324,9 +324,10 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		let items = toolbar.items
 		let spacerIndex = items.firstIndex(where: { $0 === spacerItem })
 		let hasLeadingSpace = spacerIndex.map { $0 > 0 && items[$0 - 1].itemIdentifier == .space } ?? true
-		// The trailing toggle and native inter-item spacing occupy 60 points (44 without a preceding .space).
-		// Leave the same inset beside the trailing editor control as above the editor's toolbar buttons.
-		let trailingOffset: CGFloat = hasLeadingSpace ? 60 : 44
+		// The trailing toggle button, its bezel padding and the native inter-item spacing up to the window edge
+		// occupy 64 points (48 without a preceding .space). Leave the same inset beside the trailing editor
+		// control as above the editor's toolbar buttons so it tracks the card's right edge exactly.
+		let trailingOffset: CGFloat = hasLeadingSpace ? 64 : 48
 		let targetWidth = max(0, content.bounds.width - editorFrame.maxX - trailingOffset + topMargin)
 		let shouldHide = workspace.findSidebarItem.isCollapsed && targetWidth <= 0.5
 		if #available(macOS 15.0, *) {
@@ -721,7 +722,11 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 	let matchCase = NSButton()
 	let wholeWord = NSButton()
 	let regex = NSButton()
-	let wrap = NSButton()
+	let wrap: NSButton = {
+		let button = NSButton()
+		button.state = .on
+		return button
+	}()
 	let selectionOnly = NSButton()
 	let resultsTableView = NSTableView()
 	private(set) var searchScope: FindScope = .currentFile
