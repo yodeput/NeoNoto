@@ -1,1 +1,277 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=https://github.com/yodeput/NeoNoto"></head><body><a href="https://github.com/yodeput/NeoNoto">NeoNoto</a></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeoNoto — Plain text, elevated for macOS</title>
+<meta name="description" content="A fast, native Swift plain-text editor for macOS. One window for drafts and files, 34 syntax languages, minimap, and macOS Liquid Glass.">
+<link rel="icon" type="image/png" href="./assets/favicon.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="container">
+
+  <div class="nav-sticky">
+    <header class="nav-pill">
+      <a class="brand" href="./index.html">
+        <img src="./assets/icon.png" alt="NeoNoto">
+        <span>NeoNoto</span>
+      </a>
+      <nav class="nav-segments" aria-label="Site navigation">
+        <a class="seg-link active" href="./index.html">Overview</a>
+        <a class="seg-link" href="./install.html">Install</a>
+        <a class="seg-link" href="./releases.html">Releases</a>
+      </nav>
+      <a class="nav-cta" data-download-auto="nav" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg">Download</a>
+    </header>
+  </div>
+
+  <main style="display:flex; flex-direction:column; gap:36px;">
+    <section class="hero">
+      <div class="hero-icon-wrap">
+        <div class="hero-icon-halo"></div>
+        <img class="hero-icon" src="./assets/icon.png" alt="NeoNoto app icon">
+      </div>
+      <p class="eyebrow">NeoNoto for macOS</p>
+      <h1>Plain text, elevated.</h1>
+      <p class="hero-lead">A fast, native Swift text editor for Mac. One window for drafts and files, 34 languages, and macOS Liquid Glass.</p>
+      <div class="hero-cta-row">
+        <a class="pill-primary" data-download-auto="hero" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg">Download for macOS · v1.0.0</a>
+        <button class="pill-glass" type="button" onclick="copyCmd('brew install --cask yodeput/tap/neonoto', this)">brew install --cask yodeput/tap/neonoto</button>
+      </div>
+      <div class="hero-specs">
+        <span class="detect-badge" data-detect-badge>macOS 12+ · Universal</span>
+        <span>·</span>
+        <span>Apple Silicon &amp; Intel</span>
+        <span>·</span>
+        <span>Free &amp; GPLv3</span>
+      </div>
+    </section>
+
+    <!-- Realistic Interactive NeoNoto macOS Window -->
+    <section class="stage" id="stage" aria-label="Interactive NeoNoto workspace preview">
+      <div class="stage-controls">
+        <span class="stage-hint">Try clicking files, sidebar toggles, or themes</span>
+        <div class="theme-seg">
+          <button type="button" class="active" data-theme="dark" onclick="setAppTheme('dark', this)">One Dark</button>
+          <button type="button" data-theme="light" onclick="setAppTheme('light', this)">One Light</button>
+          <button type="button" data-theme="solarized" onclick="setAppTheme('solarized', this)">Solarized</button>
+        </div>
+      </div>
+
+      <div class="nn-window" id="nn-window">
+        <div class="nn-toolbar">
+          <div class="tb-left">
+            <div class="lights"><i class="l-r"></i><i class="l-y"></i><i class="l-g"></i></div>
+            <button type="button" class="tb-btn active" id="btn-left" title="Toggle Left Sidebar" onclick="toggleLeft()">
+              <svg viewBox="0 0 16 16"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2"/><line x1="5.8" y1="2.5" x2="5.8" y2="13.5"/></svg>
+            </button>
+          </div>
+          <div class="tb-right">
+            <div class="tb-seg" title="Indentation">
+              <button type="button" class="tb-btn" aria-label="Decrease indent"><svg viewBox="0 0 16 16"><path d="M2.5 4h11M6.5 8h7M2.5 12h11M4.5 6.3 2.5 8l2 1.7"/></svg></button>
+              <button type="button" class="tb-btn" aria-label="Increase indent"><svg viewBox="0 0 16 16"><path d="M2.5 4h11M6.5 8h7M2.5 12h11M2.5 6.3 4.5 8l-2 1.7"/></svg></button>
+            </div>
+            <button type="button" class="tb-btn" title="Show Invisible Characters"><svg viewBox="0 0 16 16"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4-6.2-4-6.2-4Z"/><circle cx="8" cy="8" r="1.7"/></svg></button>
+            <button type="button" class="tb-btn" title="Go to Line"><svg viewBox="0 0 16 16"><path d="M2.5 8h8M8 5.2 10.8 8 8 10.8M13 3.5v9"/></svg></button>
+            <div class="tb-sep"></div>
+            <button type="button" class="tb-btn" title="Find in Document"><svg viewBox="0 0 16 16"><circle cx="7.2" cy="7.2" r="4.2"/><path d="m10.5 10.5 3 3"/></svg></button>
+            <div class="tb-sep"></div>
+            <button type="button" class="tb-btn" id="btn-right" title="Toggle Right Inspector" onclick="toggleRight()">
+              <svg viewBox="0 0 16 16"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2"/><line x1="10.2" y1="2.5" x2="10.2" y2="13.5"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="nn-split" id="nn-split">
+          <aside class="nn-sidebar">
+            <div class="sb-search-row">
+              <div class="sb-search">
+                <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="m10.3 10.3 3 3"/></svg>
+                <span>Search</span>
+              </div>
+              <span class="sb-icon-btn" title="New Document (⌘N)">+</span>
+            </div>
+
+            <div class="sb-list">
+              <div class="sb-head">Drafts</div>
+              <button type="button" class="sb-row" data-doc="draft" onclick="selectDoc('draft')">
+                <span class="fi fi-draft">T</span>
+                <span class="fname">Release Checklist</span>
+                <span class="sb-dirty"></span>
+              </button>
+
+              <div class="sb-head">Recent</div>
+              <button type="button" class="sb-row active" data-doc="swift" onclick="selectDoc('swift')">
+                <span class="fi fi-swift">Sw</span>
+                <span class="fname">DocumentSession.swift</span>
+              </button>
+              <button type="button" class="sb-row" data-doc="md" onclick="selectDoc('md')">
+                <span class="fi fi-md">M↓</span>
+                <span class="fname">README.md</span>
+              </button>
+              <button type="button" class="sb-row" data-doc="json" onclick="selectDoc('json')">
+                <span class="fi fi-json">{}</span>
+                <span class="fname">FileIconMappings.json</span>
+              </button>
+            </div>
+
+            <div class="sb-footer">
+              <span class="sb-icon-btn" title="Settings (⌘,)">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>
+              </span>
+            </div>
+          </aside>
+
+          <div class="nn-center">
+            <div class="nn-card">
+              <div class="nn-card-top">
+                <div class="nn-doc-bar">
+                  <span class="fi fi-swift" id="doc-badge">Sw</span>
+                  <span class="nn-doc-name" id="doc-name">DocumentSession.swift</span>
+                  <span class="nn-doc-meta" id="doc-meta">NeoNoto/Documents</span>
+                </div>
+                <div class="nn-tabs" id="nn-tabs">
+                  <button type="button" class="nn-tab" data-doc="draft" onclick="selectDoc('draft')">Release Checklist •</button>
+                  <button type="button" class="nn-tab active" data-doc="swift" onclick="selectDoc('swift')">DocumentSession.swift</button>
+                  <button type="button" class="nn-tab" data-doc="md" onclick="selectDoc('md')">README.md</button>
+                  <button type="button" class="nn-tab" data-doc="json" onclick="selectDoc('json')">FileIconMappings.json</button>
+                </div>
+              </div>
+
+              <div class="nn-editor-row">
+                <div class="nn-code" id="nn-code"></div>
+                <div class="nn-minimap" id="nn-minimap" aria-hidden="true"></div>
+                <div class="nn-hud" id="nn-hud"></div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="nn-inspector">
+            <div class="insp-tabs">
+              <span>Find</span>
+              <span class="active">Outline</span>
+              <span>Info</span>
+            </div>
+            <div id="insp-list"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2>Light on memory. Heavy on craft.</h2>
+      <p>Built in Swift and AppKit — no browser engine inside.</p>
+    </div>
+
+    <section class="bento">
+      <article class="tile span-4">
+        <div>
+          <p class="tile-kicker">Workspace</p>
+          <h3>Drafts and files, side by side.</h3>
+          <p>Unsaved notes stay intact across restarts. Collapse the sidebar and your open documents become tabs automatically — each keeping its own undo history, cursor, and scroll position.</p>
+        </div>
+        <div class="chip-row">
+          <span class="kbd-chip"><kbd>⌘N</kbd> New Draft</span>
+          <span class="kbd-chip"><kbd>⌘P</kbd> Quick Open</span>
+          <span class="kbd-chip"><kbd>⇧⌘F</kbd> Find All</span>
+          <span class="kbd-chip"><kbd>⌘L</kbd> Go to Line</span>
+        </div>
+      </article>
+
+      <article class="tile span-2">
+        <div>
+          <p class="tile-kicker">Native</p>
+          <div class="stat-big">100%</div>
+          <h3 style="margin-top:8px;">Swift &amp; AppKit</h3>
+          <p>Instant launch, crisp Core Text rendering, and native macOS printing.</p>
+        </div>
+      </article>
+
+      <article class="tile span-3">
+        <div>
+          <p class="tile-kicker">Themes</p>
+          <h3>7 paired Light &amp; Dark themes.</h3>
+          <p>Follows macOS appearance with matching translucent window tints — or import custom themes.</p>
+        </div>
+        <div class="theme-split">
+          <div class="ts-light">
+            <span style="color:#A626A4">let</span> theme = <span style="color:#507A14">"One Light"</span><br>
+            <span style="color:#696C77">// Crisp daylight</span>
+          </div>
+          <div class="ts-dark">
+            <span style="color:#C678DD">let</span> theme = <span style="color:#98C379">"One Dark"</span><br>
+            <span style="color:#7F8897">// Deep focus</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile span-3">
+        <div>
+          <p class="tile-kicker">Syntax &amp; Navigation</p>
+          <h3>34 languages, minimap &amp; outline.</h3>
+          <p>Color-coded minimap with landmark callouts, live symbol outline, and regex replace across open files.</p>
+        </div>
+        <div class="chip-row">
+          <span class="lang-chip">Swift</span>
+          <span class="lang-chip">Markdown</span>
+          <span class="lang-chip">TypeScript</span>
+          <span class="lang-chip">JSON</span>
+          <span class="lang-chip">Python</span>
+          <span class="lang-chip">Rust</span>
+          <span class="lang-chip">Go</span>
+          <span class="lang-chip">+27</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="download-card" id="download">
+      <div class="dl-top">
+        <div>
+          <h2>Download NeoNoto <span data-version>1.0.0</span></h2>
+          <p>Auto-detected for your Mac · Sparkle 2 auto-updates</p>
+        </div>
+        <div class="arch-seg" role="tablist" aria-label="Mac architecture">
+          <button type="button" data-arch-btn="universal" class="active" onclick="selectArch('universal')">Universal</button>
+          <button type="button" data-arch-btn="arm64" onclick="selectArch('arm64')">Apple Silicon</button>
+          <button type="button" data-arch-btn="intel" onclick="selectArch('intel')">Intel</button>
+        </div>
+      </div>
+
+      <div class="dl-actions">
+        <a class="pill-primary" id="dl-primary" style="width:100%;" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg">Download Universal DMG · 12.5 MB</a>
+        <div class="cmd-pill">
+          <span>brew install --cask yodeput/tap/neonoto</span>
+          <button type="button" class="copy-btn" onclick="copyCmd('brew install --cask yodeput/tap/neonoto', this)">Copy</button>
+        </div>
+      </div>
+
+      <div class="gk-panel">
+        <div class="gk-head">
+          <span>First launch on macOS</span>
+          <span class="gk-badge">Unnotarized open-source build</span>
+        </div>
+        <p>Click <strong>Done</strong> on the macOS warning, then open <strong>System Settings → Privacy &amp; Security → Open Anyway</strong> — or clear quarantine once in Terminal:</p>
+        <div class="cmd-pill">
+          <span>xattr -dr com.apple.quarantine /Applications/NeoNoto.app</span>
+          <button type="button" class="copy-btn" onclick="copyCmd('xattr -dr com.apple.quarantine /Applications/NeoNoto.app', this)">Copy</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>NeoNoto · Forked from <a href="https://www.brunophilipe.com/software/noto" rel="noopener">Noto</a> by Bruno Philipe · GNU GPLv3</span>
+    <div class="footer-links">
+      <a href="./index.html">Overview</a>
+      <a href="./install.html">Install</a>
+      <a href="./releases.html">Releases</a>
+      <a href="./appcast.xml">Appcast</a>
+      <a href="https://github.com/yodeput/NeoNoto" rel="noopener">GitHub</a>
+    </div>
+  </footer>
+
+</div>
+<script src="./app.js"></script>
+</body>
+</html>

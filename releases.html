@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Releases — NeoNoto</title>
+<meta name="description" content="NeoNoto macOS releases, changelog, and Sparkle 2 appcast feed.">
+<link rel="icon" type="image/png" href="./assets/favicon.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="container">
+
+  <div class="nav-sticky">
+    <header class="nav-pill">
+      <a class="brand" href="./index.html">
+        <img src="./assets/icon.png" alt="NeoNoto">
+        <span>NeoNoto</span>
+      </a>
+      <nav class="nav-segments" aria-label="Site navigation">
+        <a class="seg-link" href="./index.html">Overview</a>
+        <a class="seg-link" href="./install.html">Install</a>
+        <a class="seg-link active" href="./releases.html">Releases</a>
+      </nav>
+      <a class="nav-cta" data-download-auto="nav" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg">Download</a>
+    </header>
+  </div>
+
+  <main style="display:flex; flex-direction:column; gap:24px;">
+    <section class="release-entry">
+      <div class="dl-top">
+        <div>
+          <h1>NeoNoto <span data-version>1.0.0</span></h1>
+          <p>Published via GitHub Releases · Sparkle 2 EdDSA-signed appcast</p>
+        </div>
+        <span class="detect-badge">Latest Release</span>
+      </div>
+      <ul>
+        <li>Single-window AppKit shell with translucent files sidebar, persistent drafts, and auto-tabbed editor when collapsed.</li>
+        <li>34 syntax languages, color-coded docked minimap with landmark callouts, live symbol outline, and regex Find &amp; Replace across open files.</li>
+        <li>Interactive floating HUD and docked status bar, 7 paired Light &amp; Dark themes, and native macOS 26+ Liquid Glass materials.</li>
+        <li>Architecture-specific Apple Silicon, Intel, and universal DMGs with Homebrew cask and Sparkle 2 auto-updates.</li>
+      </ul>
+      <div class="release-links">
+        <a class="pill-primary" data-download-auto="hero" href="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg">Download for macOS · v1.0.0</a>
+        <a class="pill-subtle" data-notes-link href="./releases/v1.0.0.html">Sparkle release notes</a>
+        <a class="pill-subtle" data-release-link href="https://github.com/yodeput/NeoNoto/releases/tag/v1.0.0" rel="noopener">GitHub Release</a>
+        <a class="pill-subtle" href="./appcast.xml">appcast.xml</a>
+      </div>
+    </section>
+
+    <section class="download-card">
+      <div class="dl-top">
+        <div>
+          <h2>Automatic Updates</h2>
+          <p>NeoNoto checks the Sparkle 2 feed hosted on this GitHub Pages site and installs the matching binary for your Mac.</p>
+        </div>
+      </div>
+      <div class="cmd-pill">
+        <span>https://yodeput.github.io/NeoNoto/appcast.xml</span>
+        <button type="button" class="copy-btn" onclick="copyCmd('https://yodeput.github.io/NeoNoto/appcast.xml', this)">Copy</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>NeoNoto · Forked from <a href="https://www.brunophilipe.com/software/noto" rel="noopener">Noto</a> by Bruno Philipe · GNU GPLv3</span>
+    <div class="footer-links">
+      <a href="./index.html">Overview</a>
+      <a href="./install.html">Install</a>
+      <a href="./releases.html">Releases</a>
+      <a href="./appcast.xml">Appcast</a>
+      <a href="https://github.com/yodeput/NeoNoto" rel="noopener">GitHub</a>
+    </div>
+  </footer>
+
+</div>
+<script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "tag": "v1.0.0",
+  "publishedAt": "2026-12-13T04:44:37Z",
+  "releaseUrl": "https://github.com/yodeput/NeoNoto/releases/tag/v1.0.0",
+  "notesUrl": "https://yodeput.github.io/NeoNoto/releases/v1.0.0.html",
+  "assets": {
+    "universal": {
+      "label": "Universal",
+      "file": "NeoNoto-1.0.0-universal.dmg",
+      "url": "https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg",
+      "size": 12450234
+    },
+    "arm64": {
+      "label": "Apple Silicon",
+      "file": "NeoNoto-1.0.0-arm64.dmg",
+      "url": "https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-arm64.dmg",
+      "size": 10755419
+    },
+    "intel": {
+      "label": "Intel",
+      "file": "NeoNoto-1.0.0-intel.dmg",
+      "url": "https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-intel.dmg",
+      "size": 10841700
+    }
+  }
+}
