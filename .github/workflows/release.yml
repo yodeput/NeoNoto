@@ -65,12 +65,18 @@ jobs:
       - name: Verify build
         run: |
           APP="build/Build/Products/Release/NeoNoto.app"
-          lipo -info "$APP/Contents/MacOS/NeoNoto"
-          lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/NeoNoto" && EXPECT="arm64 x86_64" || EXPECT=""
+          BIN="$APP/Contents/MacOS/NeoNoto"
+          lipo -info "$BIN"
           case "${{ matrix.archs }}" in
-            "arm64 x86_64") [ "$EXPECT" = "arm64 x86_64" ] || { echo "universal build is missing an arch"; exit 1; } ;;
-            arm64)          lipo -verify_arch arm64 "$APP/Contents/MacOS/NeoNoto" || { echo "arm64 build lacks arm64"; exit 1; } ;;
-            x86_64)         lipo -verify_arch x86_64 "$APP/Contents/MacOS/NeoNoto" || { echo "intel build lacks x86_64"; exit 1; } ;;
+            "arm64 x86_64")
+              lipo "$BIN" -verify_arch arm64 && lipo "$BIN" -verify_arch x86_64 || { echo "universal build is missing an arch"; exit 1; }
+              ;;
+            arm64)
+              lipo "$BIN" -verify_arch arm64 || { echo "arm64 build lacks arm64"; exit 1; }
+              ;;
+            x86_64)
+              lipo "$BIN" -verify_arch x86_64 || { echo "intel build lacks x86_64"; exit 1; }
+              ;;
           esac
           echo "version: $(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
           echo "build:   $(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")"

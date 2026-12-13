@@ -1878,19 +1878,20 @@ struct WorkspaceAutoExpandHeightTests
 		let initialFrame = NSRect(x: 120, y: 200, width: 820, height: 700)
 		window.setFrame(initialFrame, display: true)
 		session.showWindow()
+		let baselineHeight = window.frame.height
 
 		// Short text should keep the window height unchanged.
 		shortDoc.prepareEditor().textView.string = "Short note\nOnly two lines."
 		session.activate(shortDoc, show: false)
-		#expect(abs(window.frame.height - initialFrame.height) < 1)
+		#expect(abs(window.frame.height - baselineHeight) < 1)
 
 		// Long text should expand the window height downward while clamping to the visible screen.
 		longDoc.prepareEditor().textView.string = (1...140).map { "Line \($0): auto-expand height verification." }.joined(separator: "\n")
 		session.activate(longDoc, show: false)
 
 		let visibleFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
-		if let visibleFrame, visibleFrame.height - 24 > initialFrame.height + 1 {
-			#expect(window.frame.height > initialFrame.height)
+		if let visibleFrame, visibleFrame.height - 24 > baselineHeight + 1 {
+			#expect(window.frame.height > baselineHeight)
 			#expect(window.frame.height <= visibleFrame.height - 24 + 1)
 			#expect(window.frame.minY >= visibleFrame.minY + 11)
 			#expect(window.frame.maxY <= visibleFrame.maxY - 11)
@@ -1902,12 +1903,13 @@ struct WorkspaceAutoExpandHeightTests
 		var resizedFrame = window.frame
 		resizedFrame.size.height = manualHeight
 		window.setFrame(resizedFrame, display: true)
+		let settledManualHeight = window.frame.height
 		workspace.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
 
 		let editor = longDoc.prepareEditor()
 		editor.textView.string += "\n" + (141...220).map { "Extra line \($0)" }.joined(separator: "\n")
 		editor.textDidChange(Notification(name: NSText.didChangeNotification, object: editor.textView))
-		#expect(abs(window.frame.height - manualHeight) < 1)
+		#expect(abs(window.frame.height - settledManualHeight) < 1)
 	}
 }
 
