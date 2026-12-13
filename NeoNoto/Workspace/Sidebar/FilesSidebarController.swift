@@ -11,9 +11,6 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		}
 	}
 	var newDocument: () -> Void = { NSDocumentController.shared.newDocument(nil) }
-	var showSettings: () -> Void = {
-		NSApp.sendAction(#selector(AppDelegate.showPreferences(_:)), to: NSApp.delegate, from: NSApp)
-	}
 	var draftDocuments: () -> [Document] = { DocumentSession.shared.documents.filter { $0.fileURL == nil } }
 	var openDocuments: () -> [Document] = { DocumentSession.shared.documents }
 	var inactiveDocuments: () -> [Document] = { DocumentSession.shared.recoveredDocuments }
@@ -36,6 +33,8 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 	}
 	private var entries: [Entry] = []
 	private(set) var urls: [URL] = []
+	let headerView = NSView()
+	private let headerTitleLabel = NSTextField(labelWithString: "FILES")
 	let searchField = NSSearchField()
 	let tableView = FilesTableView()
 	var fileIconIsLight: Bool? {
@@ -47,8 +46,9 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		}
 	}
 	let footerView = NSView()
-	let newDocumentButton = NSButton()
-	let settingsButton = NSButton()
+	private let footerDivider = NSBox()
+	private lazy var filterContainer = LiquidGlassInputContainer(field: searchField, symbolName: "line.3.horizontal.decrease", height: 26)
+	let newDocumentButton: NSButton = SidebarHeaderButton()
 	let scrollView = NSScrollView()
 	private let emptyLabel = NSTextField(wrappingLabelWithString: "No Files")
 	private let emptyHintLabel = NSTextField(wrappingLabelWithString: "⌘N New · ⌘O Open")
@@ -60,14 +60,46 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		let contentView = NSView()
 		view = contentView
 
-		searchField.placeholderString = "Search"
+		headerTitleLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+		headerTitleLabel.textColor = .secondaryLabelColor
+
+		newDocumentButton.title = ""
+		newDocumentButton.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "New Document")?
+			.withSymbolConfiguration(.init(pointSize: 12.5, weight: .medium))
+		newDocumentButton.imagePosition = .imageOnly
+		newDocumentButton.bezelStyle = .inline
+		newDocumentButton.isBordered = false
+		newDocumentButton.focusRingType = .none
+		newDocumentButton.refusesFirstResponder = true
+		(newDocumentButton.cell as? NSButtonCell)?.highlightsBy = .contentsCellMask
+		newDocumentButton.contentTintColor = .secondaryLabelColor
+		newDocumentButton.target = self
+		newDocumentButton.action = #selector(createDocument(_:))
+		newDocumentButton.setAccessibilityLabel("New Document")
+		newDocumentButton.toolTip = "New Document (⌘N)"
+
+		for child in [headerTitleLabel, newDocumentButton] {
+			child.translatesAutoresizingMaskIntoConstraints = false
+			headerView.addSubview(child)
+		}
+
+		searchField.placeholderString = "Filter"
 		searchField.sendsWholeSearchString = false
 		searchField.sendsSearchStringImmediately = true
-		searchField.controlSize = .regular
+		searchField.controlSize = .small
+		searchField.font = .systemFont(ofSize: 12)
 		searchField.delegate = self
 		searchField.target = self
 		searchField.action = #selector(searchChanged(_:))
-		searchField.setAccessibilityLabel("Search Files")
+		searchField.setAccessibilityLabel("Filter Files")
+
+		footerDivider.boxType = .separator
+		footerDivider.alphaValue = 0.55
+
+		for child in [footerDivider, filterContainer] {
+			child.translatesAutoresizingMaskIntoConstraints = false
+			footerView.addSubview(child)
+		}
 
 		let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("recentFile"))
 		tableView.addTableColumn(column)
@@ -104,60 +136,47 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		emptyState.addArrangedSubview(emptyLabel)
 		emptyState.addArrangedSubview(emptyHintLabel)
 
-		newDocumentButton.title = ""
-		newDocumentButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-		newDocumentButton.imagePosition = .imageOnly
-		newDocumentButton.target = self
-		newDocumentButton.action = #selector(createDocument(_:))
-		newDocumentButton.setAccessibilityLabel("New Document")
-		newDocumentButton.toolTip = "New Document (⌘N)"
-		settingsButton.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")
-		settingsButton.imagePosition = .imageOnly
-		settingsButton.target = self
-		settingsButton.action = #selector(openSettings(_:))
-		settingsButton.setAccessibilityLabel("Settings")
-		settingsButton.toolTip = "Settings (⌘,)"
-		for button in [newDocumentButton, settingsButton] {
-			button.bezelStyle = .inline
-			button.isBordered = false
-			button.font = .systemFont(ofSize: NSFont.systemFontSize)
-			button.contentTintColor = .secondaryLabelColor
-		}
-		settingsButton.translatesAutoresizingMaskIntoConstraints = false
-		footerView.addSubview(settingsButton)
-		for child in [searchField, newDocumentButton, scrollView, emptyState, footerView] {
+		for child in [headerView, scrollView, emptyState, footerView] {
 			child.translatesAutoresizingMaskIntoConstraints = false
 			contentView.addSubview(child)
 		}
 		NSLayoutConstraint.activate([
-			searchField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-			searchField.trailingAnchor.constraint(equalTo: newDocumentButton.leadingAnchor, constant: -8),
-			searchField.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-			scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 10),
+			headerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			headerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			headerView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+			headerView.heightAnchor.constraint(equalToConstant: 28),
+			headerTitleLabel.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 14),
+			headerTitleLabel.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
+			newDocumentButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -10),
+			newDocumentButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
+			newDocumentButton.widthAnchor.constraint(equalToConstant: 24),
+			newDocumentButton.heightAnchor.constraint(equalToConstant: 24),
+
+			scrollView.topAnchor.constraint(equalTo: headerView.bottomAnchor, constant: 2),
 			scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			scrollView.bottomAnchor.constraint(equalTo: footerView.topAnchor),
+
 			footerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			footerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			footerView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-			footerView.heightAnchor.constraint(equalToConstant: 48),
-			newDocumentButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-			newDocumentButton.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
-			newDocumentButton.widthAnchor.constraint(equalToConstant: 28),
-			newDocumentButton.heightAnchor.constraint(equalToConstant: 28),
-			settingsButton.trailingAnchor.constraint(equalTo: footerView.trailingAnchor, constant: -12),
-			settingsButton.centerYAnchor.constraint(equalTo: footerView.centerYAnchor),
-			settingsButton.widthAnchor.constraint(equalToConstant: 28),
-			settingsButton.heightAnchor.constraint(equalToConstant: 28),
+			footerView.heightAnchor.constraint(equalToConstant: 38),
+			footerDivider.topAnchor.constraint(equalTo: footerView.topAnchor),
+			footerDivider.leadingAnchor.constraint(equalTo: footerView.leadingAnchor, constant: 10),
+			footerDivider.trailingAnchor.constraint(equalTo: footerView.trailingAnchor, constant: -10),
+			footerDivider.heightAnchor.constraint(equalToConstant: 1),
+			filterContainer.leadingAnchor.constraint(equalTo: footerView.leadingAnchor, constant: 10),
+			filterContainer.trailingAnchor.constraint(equalTo: footerView.trailingAnchor, constant: -10),
+			filterContainer.centerYAnchor.constraint(equalTo: footerView.centerYAnchor, constant: 0.5),
+
 			emptyState.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 12),
 			emptyState.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -12),
 			emptyState.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 			emptyState.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor)
 		])
-		searchField.nextKeyView = newDocumentButton
 		newDocumentButton.nextKeyView = tableView
-		tableView.nextKeyView = settingsButton
-		settingsButton.nextKeyView = searchField
+		tableView.nextKeyView = searchField
+		searchField.nextKeyView = newDocumentButton
 	}
 
 	override func viewDidLoad()
@@ -202,9 +221,9 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 			tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
 		} else { tableView.deselectAll(nil) }
 		let isCompletelyEmpty = history.isEmpty && opened.isEmpty
-		let hideTopControls = isCompletelyEmpty && query.isEmpty
-		searchField.isHidden = hideTopControls
-		newDocumentButton.isHidden = hideTopControls
+		let hideFilter = isCompletelyEmpty && query.isEmpty
+		filterContainer.isHidden = hideFilter
+		footerDivider.isHidden = hideFilter
 		emptyLabel.stringValue = isCompletelyEmpty ? "No Files" : "No Matching Files"
 		emptyHintLabel.isHidden = !isCompletelyEmpty
 		emptyState.isHidden = !urls.isEmpty || !visibleDocuments.isEmpty
@@ -286,6 +305,9 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		closeButton.imagePosition = .imageOnly
 		closeButton.bezelStyle = .inline
 		closeButton.isBordered = false
+		closeButton.focusRingType = .none
+		closeButton.refusesFirstResponder = true
+		(closeButton.cell as? NSButtonCell)?.highlightsBy = .contentsCellMask
 		closeButton.contentTintColor = .secondaryLabelColor
 		closeButton.toolTip = closeTitle
 		closeButton.setAccessibilityLabel("\(closeTitle) \(name)")
@@ -325,11 +347,18 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		return cell
 	}
 
+
 	func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool
 	{
-		if commandSelector == #selector(NSResponder.moveDown(_:)), let first = entries.firstIndex(where: { $0.key != nil }) {
+		if commandSelector == #selector(NSResponder.moveDown(_:)) || commandSelector == #selector(NSResponder.moveUp(_:)),
+		   let first = entries.firstIndex(where: { $0.key != nil }) {
 			tableView.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
 			view.window?.makeFirstResponder(tableView)
+			return true
+		}
+		if commandSelector == #selector(NSResponder.cancelOperation(_:)), !searchField.stringValue.isEmpty {
+			searchField.stringValue = ""
+			refresh()
 			return true
 		}
 		return false
@@ -445,7 +474,6 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 
 	@objc func searchChanged(_ sender: Any?) { refresh() }
 	@objc func createDocument(_ sender: Any?) { newDocument() }
-	@objc func openSettings(_ sender: Any?) { showSettings() }
 	@objc private func openDocument(_ sender: Any?) { NSDocumentController.shared.openDocument(sender) }
 
 	@objc func openSelectedFile(_ sender: Any?)
@@ -458,3 +486,68 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 		}
 	}
 }
+
+private final class SidebarHeaderButton: NSButton
+{
+	private var isHovered = false
+	private var hoverArea: NSTrackingArea?
+
+	override init(frame frameRect: NSRect)
+	{
+		super.init(frame: frameRect)
+		wantsLayer = true
+		layer?.cornerRadius = 6
+		layer?.cornerCurve = .continuous
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	override func updateTrackingAreas()
+	{
+		super.updateTrackingAreas()
+		if let hoverArea { removeTrackingArea(hoverArea) }
+		let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
+		addTrackingArea(area)
+		hoverArea = area
+	}
+
+	override func mouseEntered(with event: NSEvent)
+	{
+		isHovered = true
+		updateAppearance(animated: true)
+	}
+
+	override func mouseExited(with event: NSEvent)
+	{
+		isHovered = false
+		updateAppearance(animated: true)
+	}
+
+	override func viewDidChangeEffectiveAppearance()
+	{
+		super.viewDidChangeEffectiveAppearance()
+		updateAppearance(animated: false)
+	}
+
+	private func updateAppearance(animated: Bool)
+	{
+		var background = NSColor.clear.cgColor
+		effectiveAppearance.performAsCurrentDrawingAppearance {
+			background = (isHovered ? NSColor.labelColor.withAlphaComponent(0.08) : NSColor.clear).cgColor
+		}
+		let tint: NSColor = isHovered ? .labelColor : .secondaryLabelColor
+		if animated {
+			NSAnimationContext.runAnimationGroup { ctx in
+				ctx.duration = 0.12
+				ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+				layer?.backgroundColor = background
+				contentTintColor = tint
+			}
+		} else {
+			layer?.backgroundColor = background
+			contentTintColor = tint
+		}
+	}
+}
+
+

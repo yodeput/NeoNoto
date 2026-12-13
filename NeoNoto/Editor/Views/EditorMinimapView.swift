@@ -226,7 +226,7 @@ final class EditorMinimapView: NSView
 			}
 			if !isHidden && !hasSnapshot
 			{
-				textView?.refreshSyntaxHighlighting()
+				textView?.refreshMinimapSnapshot()
 			}
 		}
 		else

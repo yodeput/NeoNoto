@@ -39,8 +39,21 @@ final class WorkspaceWindow: NSWindow
 	override func validateMenuItem(_ item: NSMenuItem) -> Bool
 	{
 		if item.action == #selector(workspaceFindAction(_:)) { return editorController != nil }
+		if item.action == #selector(findInOpenFiles(_:)) { return !(session?.documents.filter { !$0.isSessionClosed }.isEmpty ?? true) }
 		if item.action == #selector(toggleSidebar(_:)) {
-			item.title = documentSplitViewController?.splitViewItems.first?.isCollapsed == true ? "Show Sidebar" : "Hide Sidebar"
+			item.title = documentSplitViewController?.splitViewItems.first?.isCollapsed == true ? "Show Left Sidebar" : "Hide Left Sidebar"
+			return true
+		}
+		if item.action == #selector(toggleFindSidebar(_:)) {
+			let collapsed = (windowController as? WorkspaceWindowController)?.findSidebarItem?.isCollapsed ?? true
+			item.title = collapsed ? "Show Right Sidebar" : "Hide Right Sidebar"
+			return true
+		}
+		if item.action == #selector(showQuickOpen(_:)) || item.action == #selector(showCommandPalette(_:)) {
+			return true
+		}
+		if item.action == #selector(toggleWordWrap(_:)) {
+			item.state = Preferences.instance.wrapsLines ? .on : .off
 			return true
 		}
 		if item.action == #selector(toggleLineNumbers(_:)) { item.title = textView?.lineNumbersVisible == true ? "Hide Line Numbers" : "Show Line Numbers" }
@@ -51,6 +64,11 @@ final class WorkspaceWindow: NSWindow
 	}
 
 	@IBAction func toggleSidebar(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.toggleSidebar(sender) }
+	@IBAction func toggleFindSidebar(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.toggleFindSidebar(sender) }
+	@IBAction func showQuickOpen(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.showQuickOpen(sender) }
+	@IBAction func showCommandPalette(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.showCommandPalette(sender) }
+	@IBAction func findInOpenFiles(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.findInOpenFiles(sender) }
+	@IBAction func toggleWordWrap(_ sender: Any?) { Preferences.instance.wrapsLines.toggle() }
 	@IBAction func workspaceFindAction(_ sender: Any?) { (windowController as? WorkspaceWindowController)?.performWorkspaceFindAction(sender) }
 	@IBAction func toggleLineNumbers(_ sender: Any?) { editorController?.toggleLineNumbers(sender) }
 	@IBAction func toggleShowInvisibles(_ sender: Any?) { editorController?.toggleShowInvisibles(sender) }

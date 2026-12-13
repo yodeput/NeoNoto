@@ -180,14 +180,76 @@ class EditorView: NSTextView
 		}
 	}
 
+	enum ClipboardActionKind
+	{
+		case copy
+		case cut
+		case paste
+	}
+
 	var syntaxLanguage: EditorLanguage? { didSet { refreshSyntaxHighlighting(); onSyntaxLanguageDidChange?() } }
 	var documentURL: URL? { didSet { refreshSyntaxHighlighting(); onSyntaxLanguageDidChange?() } }
 	var onSyntaxLanguageDidChange: (() -> Void)?
+	var onClipboardAction: ((ClipboardActionKind, String) -> Void)?
+	private var isHandlingPaste = false
 	var effectiveLanguage: EditorLanguage { syntaxLanguage ?? EditorLanguage.detect(url: documentURL) }
 	private var syntaxRevision = 0
 	private var syntaxWork: DispatchWorkItem?
 	private var syntaxPalette: SyntaxPalette?
 	private static let syntaxQueue = DispatchQueue(label: "NeoNoto.syntax", qos: .userInitiated)
+
+	private func selectedTextForClipboard() -> String
+	{
+		let ns = string as NSString
+		let parts = selectedRanges.compactMap { value -> String? in
+			let clamped = NSIntersectionRange(value.rangeValue, NSRange(location: 0, length: ns.length))
+			return clamped.length > 0 ? ns.substring(with: clamped) : nil
+		}
+		return parts.joined(separator: "\n")
+	}
+
+	override func copy(_ sender: Any?)
+	{
+		let copied = selectedTextForClipboard()
+		super.copy(sender)
+		if !copied.isEmpty {
+			onClipboardAction?(.copy, copied)
+		}
+	}
+
+	override func cut(_ sender: Any?)
+	{
+		guard isEditable else { super.cut(sender); return }
+		let cutText = selectedTextForClipboard()
+		super.cut(sender)
+		if !cutText.isEmpty {
+			onClipboardAction?(.cut, cutText)
+		}
+	}
+
+	override func paste(_ sender: Any?)
+	{
+		guard isEditable, !isHandlingPaste else { super.paste(sender); return }
+		isHandlingPaste = true
+		defer { isHandlingPaste = false }
+		let pasted = NSPasteboard.general.string(forType: .string) ?? ""
+		super.paste(sender)
+		if !pasted.isEmpty {
+			onClipboardAction?(.paste, pasted)
+		}
+	}
+
+	override func pasteAsPlainText(_ sender: Any?)
+	{
+		guard isEditable, !isHandlingPaste else { super.pasteAsPlainText(sender); return }
+		isHandlingPaste = true
+		defer { isHandlingPaste = false }
+		let pasted = NSPasteboard.general.string(forType: .string) ?? ""
+		super.pasteAsPlainText(sender)
+		if !pasted.isEmpty {
+			onClipboardAction?(.paste, pasted)
+		}
+	}
 
 	override func didChangeText()
 	{
@@ -250,6 +312,30 @@ class EditorView: NSTextView
 		}
 		syntaxWork = work
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+	}
+
+	func refreshMinimapSnapshot()
+	{
+		guard let minimap = minimapView, !minimap.isHidden else { return }
+		let textLength = textStorage?.length ?? 0
+		let language = effectiveLanguage
+		let currentTabWidth = Int(tabSize)
+		let shouldTokenize = language != .plainText && syntaxPalette != nil && textLength <= SyntaxHighlighter.maximumUTF16Length
+		let snapshotText = string
+
+		if !minimap.hasSnapshot, textLength <= 16_384 {
+			minimap.updateSnapshot(MinimapSnapshot.build(text: snapshotText, tokens: [], language: language, tabWidth: currentTabWidth))
+		}
+
+		let revision = syntaxRevision
+		Self.syntaxQueue.async { [weak self] in
+			let tokens = shouldTokenize ? SyntaxHighlighter.tokens(in: snapshotText, language: language) : []
+			let minimapSnapshot = MinimapSnapshot.build(text: snapshotText, tokens: tokens, language: language, tabWidth: currentTabWidth)
+			DispatchQueue.main.async { [weak self] in
+				guard let self = self, self.syntaxRevision == revision else { return }
+				self.minimapView?.updateSnapshot(minimapSnapshot)
+			}
+		}
 	}
 
 	@MainActor

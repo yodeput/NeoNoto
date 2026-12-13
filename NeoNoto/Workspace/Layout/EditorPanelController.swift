@@ -36,7 +36,6 @@ final class EditorPanelController: NSViewController
 	let trailingScrollIndicator = NSButton()
 	let scrollIndicatorThumb = NSView()
 	private let tabStackView = NSStackView()
-	private let tabSeparator = NSBox()
 	private let newTabButton = NSButton()
 	private var tabBarHeightConstraint: NSLayoutConstraint?
 	let externalChangeBanner = NSView()
@@ -86,8 +85,16 @@ final class EditorPanelController: NSViewController
 	{
 		guard presentedController !== controller else { return }
 		_ = view
-		presentedController?.view.removeFromSuperview()
-		presentedController?.removeFromParent()
+		let previous = presentedController
+		let shouldCrossfade = previous != nil
+			&& ((previous is WelcomeViewController) != (controller is WelcomeViewController))
+			&& shouldAnimateLayout
+
+		if !shouldCrossfade {
+			previous?.view.removeFromSuperview()
+			previous?.removeFromParent()
+		}
+
 		presentedController = controller
 		addChild(controller)
 		let content = controller.view
@@ -102,6 +109,27 @@ final class EditorPanelController: NSViewController
 			content.topAnchor.constraint(equalTo: topAnchor),
 			content.bottomAnchor.constraint(equalTo: cardView.bottomAnchor)
 		])
+
+		if shouldCrossfade, let previous {
+			content.alphaValue = 0
+			cardView.layoutSubtreeIfNeeded()
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.14
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				content.animator().alphaValue = 1
+				previous.view.animator().alphaValue = 0
+			}, completionHandler: { [weak self, weak previous] in
+				Task { @MainActor [weak self, weak previous] in
+					guard let self, let previous, self.presentedController !== previous else { return }
+					previous.view.alphaValue = 1
+					previous.view.removeFromSuperview()
+					previous.removeFromParent()
+				}
+			})
+		} else {
+			content.alphaValue = 1
+		}
+
 		refreshHeader()
 	}
 
@@ -109,59 +137,36 @@ final class EditorPanelController: NSViewController
 
 	func applyThemeTint(_ theme: EditorTheme)
 	{
-		let isDark = theme.editorBackground.isDarkColor
-		if #available(macOS 26.0, *), let glass = topBarBackgroundView as? NSGlassEffectView {
-			glass.tintColor = theme.translucentWindowTint(intensity: isDark ? 0.26 : 0.30)
-		}
 		if let tintView = topBarTintView {
-			tintView.layer?.backgroundColor = theme.translucentWindowTint(intensity: isDark ? 0.20 : 0.24).cgColor
+			tintView.layer?.backgroundColor = theme.translucentWindowTint(intensity: 0.50).cgColor
 		}
 	}
 
 	private func configureHeader()
 	{
-		let surface: NSView
-		let surfaceContent: NSView
-		if #available(macOS 26.0, *) {
-			let glass = NSGlassEffectView()
-			glass.style = .regular
-			glass.cornerRadius = 0
-			let content = NSView()
-			glass.contentView = content
-			surface = glass
-			surfaceContent = content
-		} else {
-			let material = NSVisualEffectView()
-			material.material = .headerView
-			material.blendingMode = .withinWindow
-			material.state = .followsWindowActiveState
-			let tintOverlay = NSView()
-			tintOverlay.wantsLayer = true
-			tintOverlay.translatesAutoresizingMaskIntoConstraints = false
-			material.addSubview(tintOverlay)
-			NSLayoutConstraint.activate([
-				tintOverlay.leadingAnchor.constraint(equalTo: material.leadingAnchor),
-				tintOverlay.trailingAnchor.constraint(equalTo: material.trailingAnchor),
-				tintOverlay.topAnchor.constraint(equalTo: material.topAnchor),
-				tintOverlay.bottomAnchor.constraint(equalTo: material.bottomAnchor)
-			])
-			topBarTintView = tintOverlay
-			surface = material
-			surfaceContent = material
-		}
+		// Use NSVisualEffectView rather than NSGlassEffectView behind the unified NSToolbar
+		// to avoid glass-over-glass compositing flashes when Liquid Glass toolbar buttons are clicked.
+		let material = NSVisualEffectView()
+		material.material = .headerView
+		material.blendingMode = .withinWindow
+		material.state = .followsWindowActiveState
+		let tintOverlay = NSView()
+		tintOverlay.wantsLayer = true
+		tintOverlay.translatesAutoresizingMaskIntoConstraints = false
+		material.addSubview(tintOverlay)
+		NSLayoutConstraint.activate([
+			tintOverlay.leadingAnchor.constraint(equalTo: material.leadingAnchor),
+			tintOverlay.trailingAnchor.constraint(equalTo: material.trailingAnchor),
+			tintOverlay.topAnchor.constraint(equalTo: material.topAnchor),
+			tintOverlay.bottomAnchor.constraint(equalTo: material.bottomAnchor)
+		])
+		topBarTintView = tintOverlay
+		let surface: NSView = material
+		let surfaceContent: NSView = material
 		topBarBackgroundView = surface
 		applyThemeTint(Preferences.instance.editorTheme)
 		surface.translatesAutoresizingMaskIntoConstraints = false
 		cardView.addSubview(surface)
-		if surfaceContent !== surface {
-			surfaceContent.translatesAutoresizingMaskIntoConstraints = false
-			NSLayoutConstraint.activate([
-				surfaceContent.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
-				surfaceContent.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
-				surfaceContent.topAnchor.constraint(equalTo: surface.topAnchor),
-				surfaceContent.bottomAnchor.constraint(equalTo: surface.bottomAnchor)
-			])
-		}
 		headerView.translatesAutoresizingMaskIntoConstraints = false
 		surfaceContent.addSubview(headerView)
 
@@ -204,9 +209,6 @@ final class EditorPanelController: NSViewController
 
 		titleHeaderView.translatesAutoresizingMaskIntoConstraints = false
 		titleHeaderView.addSubview(titleContentStack)
-		titleHeaderView.onHoverChanged = { [weak self] hovered in
-			self?.titleChevronView.contentTintColor = hovered ? .secondaryLabelColor : .tertiaryLabelColor
-		}
 		titleHeaderView.onClick = { [weak self] anchor in
 			self?.presentTitleMenu(from: anchor)
 		}
@@ -270,12 +272,6 @@ final class EditorPanelController: NSViewController
 		tabBarView.isHidden = true
 		surfaceContent.addSubview(tabBarView)
 
-		tabSeparator.boxType = .custom
-		tabSeparator.borderWidth = 0
-		tabSeparator.fillColor = NSColor.separatorColor.withAlphaComponent(0.35)
-		tabSeparator.translatesAutoresizingMaskIntoConstraints = false
-		tabBarView.addSubview(tabSeparator)
-
 		tabStackView.orientation = .horizontal
 		tabStackView.alignment = .centerY
 		tabStackView.spacing = 4
@@ -319,6 +315,9 @@ final class EditorPanelController: NSViewController
 		newTabButton.imagePosition = .imageOnly
 		newTabButton.bezelStyle = .inline
 		newTabButton.isBordered = false
+		newTabButton.focusRingType = .none
+		newTabButton.refusesFirstResponder = true
+		(newTabButton.cell as? NSButtonCell)?.highlightsBy = .contentsCellMask
 		newTabButton.contentTintColor = .secondaryLabelColor
 		newTabButton.toolTip = "New Document (⌘N)"
 		newTabButton.setAccessibilityLabel("New Document")
@@ -333,13 +332,9 @@ final class EditorPanelController: NSViewController
 		scrollThumbWidthConstraint = thumbWidth
 
 		NSLayoutConstraint.activate([
-			tabSeparator.leadingAnchor.constraint(equalTo: tabBarView.leadingAnchor),
-			tabSeparator.trailingAnchor.constraint(equalTo: tabBarView.trailingAnchor),
-			tabSeparator.topAnchor.constraint(equalTo: tabBarView.topAnchor),
-			tabSeparator.heightAnchor.constraint(equalToConstant: 1),
 			tabScrollView.leadingAnchor.constraint(equalTo: tabBarView.leadingAnchor),
 			tabScrollView.trailingAnchor.constraint(equalTo: newTabButton.leadingAnchor, constant: -2),
-			tabScrollView.topAnchor.constraint(equalTo: tabSeparator.bottomAnchor),
+			tabScrollView.topAnchor.constraint(equalTo: tabBarView.topAnchor),
 			tabScrollView.bottomAnchor.constraint(equalTo: tabBarView.bottomAnchor),
 			documentContainer.heightAnchor.constraint(equalTo: tabScrollView.contentView.heightAnchor),
 			leadingScrollIndicator.leadingAnchor.constraint(equalTo: tabScrollView.leadingAnchor, constant: 2),
@@ -422,8 +417,36 @@ final class EditorPanelController: NSViewController
 	{
 		let show = document?.hasExternalDiskChanges == true
 		let targetHeight: CGFloat = show ? 34 : 0
-		externalChangeBanner.isHidden = !show
-		if externalChangeBannerHeightConstraint?.constant != targetHeight {
+		guard externalChangeBannerHeightConstraint?.constant != targetHeight else {
+			externalChangeBanner.isHidden = !show
+			externalChangeBanner.alphaValue = show ? 1 : 0
+			return
+		}
+		if shouldAnimateLayout {
+			if show {
+				externalChangeBanner.alphaValue = 0
+				externalChangeBanner.isHidden = false
+			}
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.20
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				context.allowsImplicitAnimation = true
+				externalChangeBannerHeightConstraint?.animator().constant = targetHeight
+				externalChangeBanner.animator().alphaValue = show ? 1 : 0
+				cardView.layoutSubtreeIfNeeded()
+				updateEditorTopBarOverlay()
+			}, completionHandler: { [weak self] in
+				Task { @MainActor [weak self] in
+					guard let self else { return }
+					let stillShown = self.documentProvider()?.hasExternalDiskChanges == true
+					self.externalChangeBanner.isHidden = !stillShown
+					self.externalChangeBanner.alphaValue = stillShown ? 1 : 0
+					self.updateEditorTopBarOverlay()
+				}
+			})
+		} else {
+			externalChangeBanner.isHidden = !show
+			externalChangeBanner.alphaValue = show ? 1 : 0
 			externalChangeBannerHeightConstraint?.constant = targetHeight
 			cardView.layoutSubtreeIfNeeded()
 			updateEditorTopBarOverlay()
@@ -447,6 +470,9 @@ final class EditorPanelController: NSViewController
 		button.imagePosition = .imageOnly
 		button.bezelStyle = .inline
 		button.isBordered = false
+		button.focusRingType = .none
+		button.refusesFirstResponder = true
+		(button.cell as? NSButtonCell)?.highlightsBy = .contentsCellMask
 		button.wantsLayer = true
 		button.layer?.cornerRadius = 5
 		button.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.85).cgColor
@@ -467,9 +493,24 @@ final class EditorPanelController: NSViewController
 		let clip = tabScrollView.contentView
 		let maxX = max(0, (tabScrollView.documentView?.bounds.width ?? 0) - clip.bounds.width)
 		let targetX = min(max(0, clip.bounds.origin.x + delta), maxX)
-		clip.scroll(to: NSPoint(x: targetX, y: clip.bounds.origin.y))
-		tabScrollView.reflectScrolledClipView(clip)
-		updateTabScrollIndicators()
+		let targetOrigin = NSPoint(x: targetX, y: clip.bounds.origin.y)
+		if shouldAnimateLayout {
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.18
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				clip.animator().setBoundsOrigin(targetOrigin)
+			}, completionHandler: { [weak self] in
+				Task { @MainActor [weak self] in
+					guard let self else { return }
+					self.tabScrollView.reflectScrolledClipView(self.tabScrollView.contentView)
+					self.updateTabScrollIndicators()
+				}
+			})
+		} else {
+			clip.scroll(to: targetOrigin)
+			tabScrollView.reflectScrolledClipView(clip)
+			updateTabScrollIndicators()
+		}
 	}
 
 	func updateTabScrollIndicators()
@@ -493,15 +534,8 @@ final class EditorPanelController: NSViewController
 		leadingScrollIndicator.isHidden = originX <= 1
 		trailingScrollIndicator.isHidden = originX >= overflow - 1
 
-		let trackWidth = max(0, visibleWidth - 8)
-		let thumbWidth = min(trackWidth, max(24, trackWidth * (visibleWidth / contentWidth)))
-		let progress = overflow > 0 ? originX / overflow : 0
-		let thumbLeading = 4 + progress * max(0, trackWidth - thumbWidth)
-		scrollThumbLeadingConstraint?.constant = thumbLeading
-		scrollThumbWidthConstraint?.constant = thumbWidth
-		scrollIndicatorThumb.isHidden = false
+		scrollIndicatorThumb.isHidden = true
 		view.effectiveAppearance.performAsCurrentDrawingAppearance {
-			scrollIndicatorThumb.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.28).cgColor
 			let pillBG = NSColor.controlBackgroundColor.withAlphaComponent(0.85).cgColor
 			leadingScrollIndicator.layer?.backgroundColor = pillBG
 			trailingScrollIndicator.layer?.backgroundColor = pillBG
@@ -891,24 +925,13 @@ final class EditorPanelController: NSViewController
 @MainActor
 private final class EditorTitleHeaderView: NSView
 {
-	var isInteractive: Bool = false {
-		didSet {
-			if !isInteractive { setHovered(false) }
-		}
-	}
+	var isInteractive: Bool = false
 	var onClick: ((NSView) -> Void)?
-	var onHoverChanged: ((Bool) -> Void)?
 	var onAppearanceChanged: (() -> Void)?
-
-	private var isHovered = false
-	private var trackingArea: NSTrackingArea?
 
 	override init(frame frameRect: NSRect)
 	{
 		super.init(frame: frameRect)
-		wantsLayer = true
-		layer?.cornerRadius = 7
-		layer?.cornerCurve = .continuous
 	}
 
 	required init?(coder: NSCoder) { return nil }
@@ -916,35 +939,7 @@ private final class EditorTitleHeaderView: NSView
 	override func viewDidChangeEffectiveAppearance()
 	{
 		super.viewDidChangeEffectiveAppearance()
-		updateHoverBackground()
 		onAppearanceChanged?()
-	}
-
-	override func updateTrackingAreas()
-	{
-		super.updateTrackingAreas()
-		if let area = trackingArea { removeTrackingArea(area) }
-		let area = NSTrackingArea(
-			rect: .zero,
-			options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-			owner: self,
-			userInfo: nil
-		)
-		addTrackingArea(area)
-		trackingArea = area
-	}
-
-	override func mouseEntered(with event: NSEvent)
-	{
-		super.mouseEntered(with: event)
-		guard isInteractive else { return }
-		setHovered(true)
-	}
-
-	override func mouseExited(with event: NSEvent)
-	{
-		super.mouseExited(with: event)
-		setHovered(false)
 	}
 
 	override func mouseUp(with event: NSEvent)
@@ -960,23 +955,6 @@ private final class EditorTitleHeaderView: NSView
 	{
 		guard isInteractive else { super.rightMouseDown(with: event); return }
 		onClick?(self)
-	}
-
-	private func setHovered(_ hovered: Bool)
-	{
-		guard isHovered != hovered else { return }
-		isHovered = hovered
-		updateHoverBackground()
-		onHoverChanged?(hovered)
-	}
-
-	private func updateHoverBackground()
-	{
-		effectiveAppearance.performAsCurrentDrawingAppearance {
-			layer?.backgroundColor = (isHovered && isInteractive)
-				? NSColor.labelColor.withAlphaComponent(0.065).cgColor
-				: NSColor.clear.cgColor
-		}
 	}
 }
 
@@ -1087,6 +1065,9 @@ final class EditorTabItemView: NSView
 		closeButton.imagePosition = .imageOnly
 		closeButton.bezelStyle = .inline
 		closeButton.isBordered = false
+		closeButton.focusRingType = .none
+		closeButton.refusesFirstResponder = true
+		(closeButton.cell as? NSButtonCell)?.highlightsBy = .contentsCellMask
 		closeButton.contentTintColor = .secondaryLabelColor
 		closeButton.toolTip = "Close"
 		closeButton.setAccessibilityLabel("Close \(titleLabel.stringValue)")
@@ -1187,7 +1168,10 @@ final class EditorTabItemView: NSView
 	{
 		guard isHovered != hovered else { return }
 		isHovered = hovered
-		updateAppearance()
+		let shouldAnimate = window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+		updateAppearance(animated: shouldAnimate)
 	}
 
 	@objc private func closeClicked(_ sender: Any?)
@@ -1205,30 +1189,74 @@ final class EditorTabItemView: NSView
 		iconView.contentTintColor = usesFileArtwork ? artworkTint : .controlAccentColor
 	}
 
-	private func updateAppearance()
+	private func updateAppearance(animated: Bool = false)
 	{
+		let targetBackground: CGColor
+		let targetBorderWidth: CGFloat
+		let targetBorderColor: CGColor?
+		let targetTitleColor: NSColor
+		let targetFont: NSFont
+
+		var bg: CGColor = NSColor.clear.cgColor
+		var borderWidth: CGFloat = 0
+		var borderColor: CGColor?
 		effectiveAppearance.performAsCurrentDrawingAppearance {
 			if isActive {
-				layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.11).cgColor
-				layer?.borderWidth = 0.5
-				layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.45).cgColor
-				titleLabel.textColor = .labelColor
-				titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
+				bg = NSColor.labelColor.withAlphaComponent(0.11).cgColor
+				borderWidth = 0.5
+				borderColor = NSColor.separatorColor.withAlphaComponent(0.45).cgColor
 			} else if isHovered {
-				layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.05).cgColor
-				layer?.borderWidth = 0
-				layer?.borderColor = nil
-				titleLabel.textColor = .labelColor
-				titleLabel.font = .systemFont(ofSize: 12, weight: .regular)
-			} else {
-				layer?.backgroundColor = NSColor.clear.cgColor
-				layer?.borderWidth = 0
-				layer?.borderColor = nil
-				titleLabel.textColor = .secondaryLabelColor
-				titleLabel.font = .systemFont(ofSize: 12, weight: .regular)
+				bg = NSColor.labelColor.withAlphaComponent(0.05).cgColor
 			}
 		}
-		closeButton.isHidden = !isHovered
-		dirtyIndicator.isHidden = isHovered || !document.isDocumentEdited
+		targetBackground = bg
+		targetBorderWidth = borderWidth
+		targetBorderColor = borderColor
+		if isActive {
+			targetTitleColor = .labelColor
+			targetFont = .systemFont(ofSize: 12, weight: .medium)
+		} else if isHovered {
+			targetTitleColor = .labelColor
+			targetFont = .systemFont(ofSize: 12, weight: .regular)
+		} else {
+			targetTitleColor = .secondaryLabelColor
+			targetFont = .systemFont(ofSize: 12, weight: .regular)
+		}
+
+		titleLabel.textColor = targetTitleColor
+		titleLabel.font = targetFont
+		layer?.borderWidth = targetBorderWidth
+		layer?.borderColor = targetBorderColor
+
+		let showClose = isHovered
+		let showDirty = !isHovered && document.isDocumentEdited
+
+		if animated {
+			if showClose { closeButton.isHidden = false }
+			if showDirty { dirtyIndicator.isHidden = false }
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.12
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				context.allowsImplicitAnimation = true
+				layer?.backgroundColor = targetBackground
+				closeButton.animator().alphaValue = showClose ? 1 : 0
+				dirtyIndicator.animator().alphaValue = showDirty ? 1 : 0
+			}, completionHandler: { [weak self] in
+				Task { @MainActor [weak self] in
+					guard let self else { return }
+					self.closeButton.isHidden = !self.isHovered
+					self.dirtyIndicator.isHidden = self.isHovered || !self.document.isDocumentEdited
+				}
+			})
+		} else {
+			CATransaction.begin()
+			CATransaction.setDisableActions(true)
+			layer?.backgroundColor = targetBackground
+			CATransaction.commit()
+			closeButton.isHidden = !showClose
+			closeButton.alphaValue = showClose ? 1 : 0
+			dirtyIndicator.isHidden = !showDirty
+			dirtyIndicator.alphaValue = showDirty ? 1 : 0
+		}
 	}
 }

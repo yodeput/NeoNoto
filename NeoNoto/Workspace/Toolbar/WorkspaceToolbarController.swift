@@ -1,5 +1,226 @@
 import AppKit
 
+@available(macOS 26.0, *)
+private final class LiquidGlassCapsuleView: NSGlassEffectView
+{
+	override init(frame frameRect: NSRect)
+	{
+		super.init(frame: frameRect)
+		style = .regular
+		cornerRadius = 14.0
+	}
+
+	required init?(coder: NSCoder)
+	{
+		super.init(coder: coder)
+		style = .regular
+		cornerRadius = 14.0
+	}
+
+	override func layout()
+	{
+		super.layout()
+		let capsuleRadius = bounds.height / 2.0
+		if capsuleRadius > 0, abs(cornerRadius - capsuleRadius) > 0.25 {
+			cornerRadius = capsuleRadius
+		}
+	}
+}
+
+private final class NonInteractiveOverlayView: NSView
+{
+	override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// Wraps an NSTextField or NSSearchField in a native macOS 26+ Liquid Glass capsule,
+/// falling back to the standard native AppKit field appearance on earlier macOS versions.
+@MainActor
+final class LiquidGlassInputContainer: NSView
+{
+	let field: NSTextField
+	private let usesLiquidGlass: Bool
+	private var focusRingView: NonInteractiveOverlayView?
+	private var observers: [NSObjectProtocol] = []
+	private var isFocused = false {
+		didSet {
+			guard isFocused != oldValue else { return }
+			updateFocusRing(animated: true)
+		}
+	}
+
+	init(field: NSTextField, symbolName: String? = nil, height: CGFloat = 28)
+	{
+		self.field = field
+		if #available(macOS 26.0, *) {
+			self.usesLiquidGlass = true
+		} else {
+			self.usesLiquidGlass = false
+		}
+		super.init(frame: .zero)
+		translatesAutoresizingMaskIntoConstraints = false
+		field.translatesAutoresizingMaskIntoConstraints = false
+		setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+		setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+		field.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+		field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+		if #available(macOS 26.0, *) {
+			configureLiquidGlass(symbolName: symbolName, height: height)
+		} else {
+			configureNativeFallback()
+		}
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	deinit
+	{
+		observers.forEach(NotificationCenter.default.removeObserver)
+	}
+
+	@available(macOS 26.0, *)
+	private func configureLiquidGlass(symbolName: String?, height: CGFloat)
+	{
+		field.isBezeled = false
+		field.isBordered = false
+		field.drawsBackground = false
+		field.focusRingType = .none
+		field.usesSingleLineMode = true
+		field.cell?.isScrollable = true
+		if let searchCell = field.cell as? NSSearchFieldCell {
+			// Prevent AppKit from drawing a built-in search icon over the placeholder text.
+			searchCell.searchButtonCell = nil
+		}
+
+		let glassView = LiquidGlassCapsuleView()
+		glassView.translatesAutoresizingMaskIntoConstraints = false
+
+		let innerContent = NSView()
+		innerContent.translatesAutoresizingMaskIntoConstraints = false
+		glassView.contentView = innerContent
+
+		let ring = NonInteractiveOverlayView()
+		ring.wantsLayer = true
+		ring.layer?.borderWidth = 1.5
+		ring.layer?.cornerCurve = .continuous
+		ring.layer?.masksToBounds = true
+		ring.translatesAutoresizingMaskIntoConstraints = false
+		focusRingView = ring
+
+		addSubview(glassView)
+		addSubview(ring)
+
+		innerContent.addSubview(field)
+		var constraints: [NSLayoutConstraint] = [
+			heightAnchor.constraint(equalToConstant: height),
+			glassView.leadingAnchor.constraint(equalTo: leadingAnchor),
+			glassView.trailingAnchor.constraint(equalTo: trailingAnchor),
+			glassView.topAnchor.constraint(equalTo: topAnchor),
+			glassView.bottomAnchor.constraint(equalTo: bottomAnchor),
+			innerContent.leadingAnchor.constraint(equalTo: glassView.leadingAnchor),
+			innerContent.trailingAnchor.constraint(equalTo: glassView.trailingAnchor),
+			innerContent.topAnchor.constraint(equalTo: glassView.topAnchor),
+			innerContent.bottomAnchor.constraint(equalTo: glassView.bottomAnchor),
+			ring.leadingAnchor.constraint(equalTo: leadingAnchor),
+			ring.trailingAnchor.constraint(equalTo: trailingAnchor),
+			ring.topAnchor.constraint(equalTo: topAnchor),
+			ring.bottomAnchor.constraint(equalTo: bottomAnchor),
+			field.trailingAnchor.constraint(equalTo: innerContent.trailingAnchor, constant: -8),
+			field.centerYAnchor.constraint(equalTo: innerContent.centerYAnchor),
+		]
+
+		if let symbolName {
+			let iconSize: CGFloat = height >= 32 ? 14 : 11.5
+			let iconView = NSImageView()
+			iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+				.withSymbolConfiguration(.init(pointSize: iconSize, weight: .medium))
+			iconView.contentTintColor = .secondaryLabelColor
+			iconView.translatesAutoresizingMaskIntoConstraints = false
+			innerContent.addSubview(iconView)
+			let iconBox: CGFloat = height >= 32 ? 16 : 14
+			constraints.append(contentsOf: [
+				iconView.leadingAnchor.constraint(equalTo: innerContent.leadingAnchor, constant: height >= 32 ? 12 : 9),
+				iconView.centerYAnchor.constraint(equalTo: innerContent.centerYAnchor),
+				iconView.widthAnchor.constraint(equalToConstant: iconBox),
+				iconView.heightAnchor.constraint(equalToConstant: iconBox),
+				field.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
+			])
+		} else {
+			constraints.append(field.leadingAnchor.constraint(equalTo: innerContent.leadingAnchor, constant: 10))
+		}
+
+		NSLayoutConstraint.activate(constraints)
+
+		let center = NotificationCenter.default
+		observers.append(center.addObserver(forName: NSControl.textDidBeginEditingNotification, object: field, queue: .main) { [weak self] _ in
+			Task { @MainActor [weak self] in self?.isFocused = true }
+		})
+		observers.append(center.addObserver(forName: NSControl.textDidEndEditingNotification, object: field, queue: .main) { [weak self] _ in
+			Task { @MainActor [weak self] in self?.isFocused = false }
+		})
+		updateFocusRing(animated: false)
+	}
+
+	private func configureNativeFallback()
+	{
+		field.isBezeled = true
+		if !(field is NSSearchField) {
+			field.bezelStyle = .roundedBezel
+		}
+		addSubview(field)
+		NSLayoutConstraint.activate([
+			field.leadingAnchor.constraint(equalTo: leadingAnchor),
+			field.trailingAnchor.constraint(equalTo: trailingAnchor),
+			field.topAnchor.constraint(equalTo: topAnchor),
+			field.bottomAnchor.constraint(equalTo: bottomAnchor),
+		])
+	}
+
+	override func layout()
+	{
+		super.layout()
+		if let focusRingView {
+			focusRingView.layer?.cornerRadius = bounds.height / 2.0
+		}
+	}
+
+	override func mouseDown(with event: NSEvent)
+	{
+		if usesLiquidGlass && field.isEnabled {
+			window?.makeFirstResponder(field)
+		}
+		super.mouseDown(with: event)
+	}
+
+	override func viewDidChangeEffectiveAppearance()
+	{
+		super.viewDidChangeEffectiveAppearance()
+		updateFocusRing(animated: false)
+	}
+
+	private func updateFocusRing(animated: Bool)
+	{
+		guard let ringLayer = focusRingView?.layer else { return }
+		var borderColor = NSColor.clear.cgColor
+		effectiveAppearance.performAsCurrentDrawingAppearance {
+			borderColor = isFocused ? NSColor.controlAccentColor.withAlphaComponent(0.65).cgColor : NSColor.clear.cgColor
+		}
+		let shouldAnimate = animated
+			&& window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+		if shouldAnimate {
+			let anim = CABasicAnimation(keyPath: "borderColor")
+			anim.fromValue = ringLayer.presentation()?.borderColor ?? ringLayer.borderColor
+			anim.toValue = borderColor
+			anim.duration = 0.14
+			anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+			ringLayer.add(anim, forKey: "focusBorder")
+		}
+		ringLayer.borderColor = borderColor
+	}
+}
+
 @MainActor
 private final class PanelAlignmentSpacerView: NSView
 {
@@ -91,15 +312,20 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		}
 		navigation.target = self
 		navigation.action = #selector(navigateSearch(_:))
+		navigation.setContentHuggingPriority(.required, for: .horizontal)
+		navigation.setContentCompressionResistancePriority(.required, for: .horizontal)
 
 		let replaceButton = NSButton(title: "Replace…", target: self, action: #selector(openReplaceInSidebar(_:)))
 		replaceButton.bezelStyle = .rounded
 		replaceButton.controlSize = .small
 		replaceButton.toolTip = "Open Find & Replace"
 		replaceButton.setContentHuggingPriority(.required, for: .horizontal)
+		replaceButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-		let row = NSStackView(views: [searchField, searchMatchLabel, navigation, replaceButton])
+		let searchContainer = LiquidGlassInputContainer(field: searchField, symbolName: "magnifyingglass", height: 28)
+		let row = NSStackView(views: [searchContainer, searchMatchLabel, navigation, replaceButton])
 		row.orientation = .horizontal
+		row.distribution = .fill
 		row.alignment = .centerY
 		row.spacing = 6
 		row.translatesAutoresizingMaskIntoConstraints = false
@@ -378,6 +604,9 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		let hasDocument = session?.activeDocument != nil
 		for item in workspace.window?.toolbar?.items ?? [] where item.itemIdentifier.rawValue.hasPrefix("Editor.") {
 			item.isEnabled = hasDocument
+			if let group = item as? NSToolbarItemGroup {
+				for subitem in group.subitems { subitem.isEnabled = hasDocument }
+			}
 			(item.view as? NSControl)?.isEnabled = hasDocument
 			item.view?.alphaValue = hasDocument ? 1.0 : 0.32
 		}
@@ -405,6 +634,9 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		if item.itemIdentifier.rawValue.hasPrefix("Editor.") {
 			let hasDocument = session?.activeDocument != nil
 			item.isEnabled = hasDocument
+			if let group = item as? NSToolbarItemGroup {
+				for subitem in group.subitems { subitem.isEnabled = hasDocument }
+			}
 			(item.view as? NSControl)?.isEnabled = hasDocument
 			item.view?.alphaValue = hasDocument ? 1.0 : 0.32
 		}
@@ -474,12 +706,19 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			let item = NSToolbarItem(itemIdentifier: identifier)
 			item.label = "Search"
 			item.toolTip = "Find in Document"
-			let button = NSButton(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Find in Document") ?? NSImage(),
-				target: self, action: #selector(expandSearch(_:)))
-			button.bezelStyle = .texturedRounded
-			button.setAccessibilityLabel("Find in Document")
-			button.toolTip = item.toolTip
-			item.view = button
+			let searchImage = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Find in Document") ?? NSImage()
+			if #available(macOS 14.0, *) {
+				item.image = searchImage
+				item.isBordered = true
+			} else {
+				let button = NSButton(image: searchImage, target: self, action: #selector(expandSearch(_:)))
+				button.bezelStyle = .texturedRounded
+				button.focusRingType = .none
+				button.refusesFirstResponder = true
+				button.setAccessibilityLabel("Find in Document")
+				button.toolTip = item.toolTip
+				item.view = button
+			}
 			item.target = self
 			item.action = #selector(expandSearch(_:))
 			item.autovalidates = false
@@ -490,7 +729,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			if flag {
 				let hasDocument = session?.activeDocument != nil
 				item.isEnabled = hasDocument
-				button.isEnabled = hasDocument
+				(item.view as? NSControl)?.isEnabled = hasDocument
 				searchItem = item
 			}
 			return item
@@ -501,6 +740,8 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			let control = NSSegmentedControl()
 			control.segmentCount = 2
 			control.trackingMode = .momentary
+			control.focusRingType = .none
+			control.refusesFirstResponder = true
 			control.setImage(NSImage(systemSymbolName: "decrease.indent", accessibilityDescription: "Decrease Indentation"), forSegment: 0)
 			control.setImage(NSImage(systemSymbolName: "increase.indent", accessibilityDescription: "Increase Indentation"), forSegment: 1)
 			control.setToolTip("Decrease Indentation", forSegment: 0)
@@ -562,9 +803,17 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	}
 	@IBAction private func expandSearch(_ sender: Any?)
 	{
-		guard session?.activeDocument != nil, let anchor = (sender as? NSView) ?? searchItem?.view, anchor.window != nil else { return }
+		guard session?.activeDocument != nil else { return }
 		if searchPopover.isShown { searchPopover.performClose(sender); return }
 		searchPopover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+		if #available(macOS 14.0, *),
+		   let item = (sender as? NSToolbarItem) ?? searchItem,
+		   item.toolbar === workspace.window?.toolbar {
+			searchPopover.show(relativeTo: item)
+			searchField.window?.makeFirstResponder(searchField)
+			return
+		}
+		guard let anchor = (sender as? NSView) ?? searchItem?.view, anchor.window != nil else { return }
 		searchPopover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
 		searchField.window?.makeFirstResponder(searchField)
 	}
@@ -652,10 +901,15 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		workspace.window?.makeFirstResponder(session?.activeDocument?.editorController?.textView)
 		return true
 	}
-	@IBAction private func changeIndentation(_ sender: NSSegmentedControl)
+	@IBAction private func changeIndentation(_ sender: Any?)
 	{
-		if sender.selectedSegment == 0 { session?.activeDocument?.decreaseIndentation(sender) }
-		else if sender.selectedSegment == 1 { session?.activeDocument?.increaseIndentation(sender) }
+		if let group = sender as? NSToolbarItemGroup {
+			if group.selectedIndex == 0 { session?.activeDocument?.decreaseIndentation(sender) }
+			else if group.selectedIndex == 1 { session?.activeDocument?.increaseIndentation(sender) }
+		} else if let control = sender as? NSSegmentedControl {
+			if control.selectedSegment == 0 { session?.activeDocument?.decreaseIndentation(sender) }
+			else if control.selectedSegment == 1 { session?.activeDocument?.increaseIndentation(sender) }
+		}
 	}
 	@IBAction private func decreaseIndentationFromMenu(_ sender: Any?) { session?.activeDocument?.decreaseIndentation(sender) }
 	@IBAction private func increaseIndentationFromMenu(_ sender: Any?) { session?.activeDocument?.increaseIndentation(sender) }
@@ -737,6 +991,8 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 	private(set) var matchItems: [FindMatchItem] = []
 	private(set) var resultRows: [FindResultRow] = []
 	private let formStack = NSStackView()
+	private lazy var findContainer = LiquidGlassInputContainer(field: findField, symbolName: "magnifyingglass", height: 28)
+	private lazy var replaceContainer = LiquidGlassInputContainer(field: replaceField, symbolName: "arrow.2.squarepath", height: 28)
 	private var replaceActionsRow = NSStackView()
 	private let separator = NSBox()
 	private let resultsScrollView = NSScrollView()
@@ -748,6 +1004,8 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 	private var scope: NSRange?
 	private var textObservation: NSObjectProtocol?
 	private var selectionObservation: NSObjectProtocol?
+	private var scrollerStyleObserver: NSObjectProtocol?
+	private var lineNumberColumnWidth: CGFloat = 26
 	private var isReplacing = false
 	private var lastMatch: NSRange?
 
@@ -779,7 +1037,6 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		findField.action = #selector(findNext(_:))
 		findField.sendsSearchStringImmediately = true
 		findField.sendsWholeSearchString = true
-		findField.translatesAutoresizingMaskIntoConstraints = false
 
 		navigationControl.segmentCount = 2
 		navigationControl.trackingMode = .momentary
@@ -793,10 +1050,12 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		navigationControl.target = self
 		navigationControl.action = #selector(navigateSegment(_:))
 		navigationControl.setContentHuggingPriority(.required, for: .horizontal)
+		navigationControl.setContentCompressionResistancePriority(.required, for: .horizontal)
 		navigationControl.translatesAutoresizingMaskIntoConstraints = false
 
-		let findRow = NSStackView(views: [findField, navigationControl])
+		let findRow = NSStackView(views: [findContainer, navigationControl])
 		findRow.orientation = .horizontal
+		findRow.distribution = .fill
 		findRow.alignment = .centerY
 		findRow.spacing = 6
 
@@ -817,7 +1076,6 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		replaceField.setAccessibilityLabel("Replace with")
 		replaceField.delegate = self
 		replaceField.isAutomaticTextCompletionEnabled = false
-		replaceField.translatesAutoresizingMaskIntoConstraints = false
 
 		let replaceBtn = compactButton(title: "Replace", toolTip: "Replace Selected Match", action: #selector(replace(_:)))
 		let replaceAllBtn = compactButton(title: "All", toolTip: "Replace All Matches", action: #selector(replaceAll(_:)))
@@ -828,7 +1086,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		replaceActionsRow.alignment = .centerY
 		replaceActionsRow.spacing = 6
 
-		for item in [scopeControl, findRow, optionsRow, replaceField, replaceActionsRow] {
+		for item in [scopeControl, findRow, optionsRow, replaceContainer, replaceActionsRow] {
 			formStack.addArrangedSubview(item)
 		}
 		formStack.orientation = .vertical
@@ -862,10 +1120,19 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		resultsScrollView.drawsBackground = false
 		resultsScrollView.contentView.drawsBackground = false
 		resultsScrollView.hasVerticalScroller = true
+		resultsScrollView.scrollerStyle = .overlay
 		resultsScrollView.autohidesScrollers = true
 		resultsScrollView.borderType = .noBorder
 		resultsScrollView.isHidden = true
 		resultsScrollView.translatesAutoresizingMaskIntoConstraints = false
+		scrollerStyleObserver = NotificationCenter.default.addObserver(
+			forName: NSScroller.preferredScrollerStyleDidChangeNotification,
+			object: nil,
+			queue: .main
+		) { [weak resultsScrollView] _ in
+			resultsScrollView?.scrollerStyle = .overlay
+			resultsScrollView?.autohidesScrollers = true
+		}
 
 		view.addSubview(formStack)
 		view.addSubview(separator)
@@ -880,7 +1147,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			scopeControl.widthAnchor.constraint(equalTo: formStack.widthAnchor),
 			findRow.widthAnchor.constraint(equalTo: formStack.widthAnchor),
 			optionsRow.widthAnchor.constraint(equalTo: formStack.widthAnchor),
-			replaceField.widthAnchor.constraint(equalTo: formStack.widthAnchor),
+			replaceContainer.widthAnchor.constraint(equalTo: formStack.widthAnchor),
 			replaceActionsRow.widthAnchor.constraint(equalTo: formStack.widthAnchor),
 			separator.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			separator.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -901,12 +1168,24 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		updateEditor()
 	}
 
+	override func viewDidLayout()
+	{
+		super.viewDidLayout()
+		if resultsScrollView.scrollerStyle != .overlay { resultsScrollView.scrollerStyle = .overlay }
+		if !resultsScrollView.autohidesScrollers { resultsScrollView.autohidesScrollers = true }
+	}
+
 	private func configureOptionButton(_ button: NSButton, title: String, symbol: String?, toolTip: String)
 	{
 		button.setButtonType(.pushOnPushOff)
-		button.bezelStyle = .recessed
-		button.controlSize = .small
-		button.font = .systemFont(ofSize: 11, weight: .medium)
+		button.isBordered = false
+		button.wantsLayer = true
+		button.layer?.cornerRadius = 6
+		button.layer?.cornerCurve = .continuous
+		button.focusRingType = .none
+		button.refusesFirstResponder = true
+		(button.cell as? NSButtonCell)?.highlightsBy = .contentsCellMask
+		button.font = .systemFont(ofSize: 11, weight: .semibold)
 		if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)?.withSymbolConfiguration(.init(pointSize: 11, weight: .medium)) {
 			button.image = image
 			button.imagePosition = .imageOnly
@@ -922,6 +1201,51 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			button.heightAnchor.constraint(equalToConstant: 22),
 			button.widthAnchor.constraint(greaterThanOrEqualToConstant: 26),
 		])
+		updateOptionButtonAppearance(button, animated: false)
+	}
+
+	private func updateOptionButtonAppearance(_ button: NSButton, animated: Bool = false)
+	{
+		let isActive = button.state == .on && button.isEnabled
+		let targetBG: CGColor = {
+			var resolved = NSColor.clear.cgColor
+			view.effectiveAppearance.performAsCurrentDrawingAppearance {
+				if isActive {
+					resolved = NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor
+				} else {
+					resolved = NSColor.labelColor.withAlphaComponent(0.05).cgColor
+				}
+			}
+			return resolved
+		}()
+		let tint: NSColor = isActive ? .controlAccentColor : (button.isEnabled ? .secondaryLabelColor : .tertiaryLabelColor)
+		button.contentTintColor = tint
+		if button.image == nil {
+			button.attributedTitle = NSAttributedString(string: button.title, attributes: [
+				.font: NSFont.systemFont(ofSize: 11, weight: isActive ? .semibold : .medium),
+				.foregroundColor: tint,
+			])
+		}
+		let shouldAnimate = animated
+			&& view.window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+		if shouldAnimate, let layer = button.layer {
+			let anim = CABasicAnimation(keyPath: "backgroundColor")
+			anim.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+			anim.toValue = targetBG
+			anim.duration = 0.14
+			anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+			layer.add(anim, forKey: "optionBG")
+		}
+		button.layer?.backgroundColor = targetBG
+	}
+
+	private func syncAllOptionButtons(animated: Bool = false)
+	{
+		for option in [matchCase, wholeWord, regex, wrap, selectionOnly] {
+			updateOptionButtonAppearance(option, animated: animated)
+		}
 	}
 
 	private func compactButton(title: String, toolTip: String, action: Selector) -> NSButton
@@ -929,6 +1253,8 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		let button = NSButton(title: title, target: self, action: action)
 		button.bezelStyle = .rounded
 		button.controlSize = .small
+		button.focusRingType = .none
+		button.refusesFirstResponder = true
 		button.toolTip = toolTip
 		button.setAccessibilityLabel(toolTip)
 		actionButtons.append(button)
@@ -942,6 +1268,8 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		let button = NSButton(image: image, target: self, action: action)
 		button.bezelStyle = .rounded
 		button.controlSize = .small
+		button.focusRingType = .none
+		button.refusesFirstResponder = true
 		button.toolTip = toolTip
 		button.setAccessibilityLabel(toolTip)
 		actionButtons.append(button)
@@ -1001,6 +1329,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 	{
 		if let observer = textObservation { NotificationCenter.default.removeObserver(observer) }
 		if let observer = selectionObservation { NotificationCenter.default.removeObserver(observer) }
+		if let observer = scrollerStyleObserver { NotificationCenter.default.removeObserver(observer) }
 	}
 
 	private func results() throws -> (EditorView, String, [NSTextCheckingResult])?
@@ -1047,15 +1376,38 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 
 	@objc private func scopeChanged(_ sender: NSSegmentedControl)
 	{
-		guard let next = FindScope(rawValue: sender.selectedSegment) else { return }
+		guard let next = FindScope(rawValue: sender.selectedSegment), next != searchScope else { return }
 		searchScope = next
-		refresh()
+		let shouldAnimate = view.window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+		if shouldAnimate {
+			NSAnimationContext.runAnimationGroup { context in
+				context.duration = 0.18
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				context.allowsImplicitAnimation = true
+				self.refresh()
+				self.view.layoutSubtreeIfNeeded()
+			}
+		} else {
+			refresh()
+		}
+	}
+
+	private func updateLineNumberColumnWidth()
+	{
+		let maxLine = matchItems.lazy.map(\.lineNumber).max() ?? 1
+		let digits = max(2, String(maxLine).count)
+		let sample = "L" + String(repeating: "8", count: digits)
+		let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+		lineNumberColumnWidth = ceil(NSAttributedString(string: sample, attributes: [.font: font]).size().width) + 2
 	}
 
 	private func updateMatchList(_ items: [FindMatchItem], selectedRange: NSRange?)
 	{
 		matchItems = items
 		resultRows = items.map { .match($0, document: nil) }
+		updateLineNumberColumnWidth()
 		resultsTableView.reloadData()
 		let visible = !resultRows.isEmpty && !findField.stringValue.isEmpty
 		resultsScrollView.isHidden = !visible
@@ -1086,10 +1438,12 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 		separator.isHidden = false
 		status.isHidden = false
 		emptyState.stack.isHidden = true
+		replaceContainer.isHidden = true
 		replaceField.isHidden = true
 		replaceActionsRow.isHidden = true
 		wrap.isEnabled = false
 		selectionOnly.isEnabled = false
+		syncAllOptionButtons(animated: false)
 		navigationControl.isEnabled = false
 		actionButtons.forEach { $0.isEnabled = false }
 
@@ -1128,6 +1482,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 
 			matchItems = allMatchItems
 			resultRows = rows
+			updateLineNumberColumnWidth()
 			resultsTableView.reloadData()
 			resultsScrollView.isHidden = rows.isEmpty
 			if allMatchItems.isEmpty {
@@ -1152,6 +1507,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			refreshOpenFiles()
 			return
 		}
+		replaceContainer.isHidden = false
 		replaceField.isHidden = false
 		replaceActionsRow.isHidden = false
 		do {
@@ -1171,6 +1527,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			emptyState.stack.isHidden = true
 			wrap.isEnabled = true
 			selectionOnly.isEnabled = true
+			syncAllOptionButtons(animated: false)
 			editor.highlightedSearchRanges = findField.stringValue.isEmpty ? [] : matches.map { $0.range }
 			let hasMatches = !matches.isEmpty
 			navigationControl.isEnabled = hasMatches
@@ -1241,27 +1598,32 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			return cell
 		case let .match(item, doc):
 			let cell = NSTableCellView()
-			let previewLabel = NSTextField(labelWithString: item.preview)
-			previewLabel.font = .systemFont(ofSize: 12)
-			previewLabel.lineBreakMode = .byTruncatingTail
-			previewLabel.textColor = .labelColor
-			previewLabel.translatesAutoresizingMaskIntoConstraints = false
 			let lineLabel = NSTextField(labelWithString: "L\(item.lineNumber)")
 			lineLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
 			lineLabel.textColor = .tertiaryLabelColor
 			lineLabel.alignment = .right
 			lineLabel.setContentHuggingPriority(.required, for: .horizontal)
+			lineLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 			lineLabel.translatesAutoresizingMaskIntoConstraints = false
+			let previewLabel = NSTextField(labelWithString: item.preview)
+			previewLabel.font = .systemFont(ofSize: 12)
+			previewLabel.usesSingleLineMode = true
+			previewLabel.lineBreakMode = .byTruncatingTail
+			previewLabel.textColor = .labelColor
+			previewLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+			previewLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+			previewLabel.translatesAutoresizingMaskIntoConstraints = false
 			cell.textField = previewLabel
-			cell.addSubview(previewLabel)
 			cell.addSubview(lineLabel)
+			cell.addSubview(previewLabel)
 			let leadingInset: CGFloat = doc != nil ? 12 : 4
 			NSLayoutConstraint.activate([
-				previewLabel.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: leadingInset),
-				previewLabel.trailingAnchor.constraint(lessThanOrEqualTo: lineLabel.leadingAnchor, constant: -6),
-				previewLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-				lineLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+				lineLabel.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: leadingInset),
+				lineLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: lineNumberColumnWidth),
 				lineLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+				previewLabel.leadingAnchor.constraint(equalTo: lineLabel.trailingAnchor, constant: 6),
+				previewLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+				previewLabel.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
 			])
 			return cell
 		}
@@ -1301,6 +1663,7 @@ final class FindReplaceSidebarController: NSViewController, NSSearchFieldDelegat
 			if sender.state == .on, let range = editorProvider?()?.selectedRange(), range.length > 0 { scope = range }
 			else { scope = nil; selectionOnly.state = .off }
 		}
+		updateOptionButtonAppearance(sender, animated: true)
 		lastMatch = nil
 		refresh()
 	}
@@ -1533,6 +1896,7 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 	let tableView = NSTableView()
 	private(set) var allItems: [OutlineItem] = []
 	private(set) var filteredItems: [OutlineItem] = []
+	private lazy var filterContainer = LiquidGlassInputContainer(field: filterField, symbolName: "line.3.horizontal.decrease", height: 28)
 	private let scrollView = NSScrollView()
 	private let emptyState = makeInspectorEmptyState(title: "No Outline Items", detail: "Headings, symbols, and markers appear here.")
 	private weak var observedEditor: EditorView?
@@ -1549,7 +1913,6 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 		filterField.delegate = self
 		filterField.target = self
 		filterField.action = #selector(filterChanged(_:))
-		filterField.translatesAutoresizingMaskIntoConstraints = false
 
 		let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("outlineItem"))
 		tableView.addTableColumn(column)
@@ -1572,17 +1935,17 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 		scrollView.borderType = .noBorder
 		scrollView.translatesAutoresizingMaskIntoConstraints = false
 
-		view.addSubview(filterField)
+		view.addSubview(filterContainer)
 		view.addSubview(scrollView)
 		view.addSubview(emptyState.stack)
 
 		NSLayoutConstraint.activate([
-			filterField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-			filterField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-			filterField.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
+			filterContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+			filterContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+			filterContainer.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
 			scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-			scrollView.topAnchor.constraint(equalTo: filterField.bottomAnchor, constant: 8),
+			scrollView.topAnchor.constraint(equalTo: filterContainer.bottomAnchor, constant: 8),
 			scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 			emptyState.stack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
 			emptyState.stack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
@@ -1633,12 +1996,14 @@ final class OutlineSidebarController: NSViewController, NSTableViewDataSource, N
 			allItems = []
 			filteredItems = []
 			tableView.reloadData()
+			filterContainer.isHidden = true
 			filterField.isHidden = true
 			emptyState.titleLabel.stringValue = "No Document Open"
 			emptyState.detailLabel.stringValue = "Open or create a file to view its outline."
 			emptyState.stack.isHidden = false
 			return
 		}
+		filterContainer.isHidden = false
 		filterField.isHidden = false
 		let language = editor.syntaxLanguage ?? EditorLanguage.detect(url: documentProvider?()?.fileURL ?? editor.documentURL)
 		allItems = DocumentOutlineScanner.scan(text: editor.string, language: language)
@@ -2267,8 +2632,17 @@ final class RightInspectorController: NSViewController
 		case .find: next = findController
 		}
 		guard activeChild !== next else { return }
-		activeChild?.view.removeFromSuperview()
-		activeChild?.removeFromParent()
+		let previous = activeChild
+		let shouldAnimate = previous != nil
+			&& view.window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+
+		if !shouldAnimate {
+			previous?.view.removeFromSuperview()
+			previous?.removeFromParent()
+		}
+
 		activeChild = next
 		addChild(next)
 		let childView = next.view
@@ -2280,6 +2654,26 @@ final class RightInspectorController: NSViewController
 			childView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
 			childView.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
 		])
+
+		if shouldAnimate, let previous {
+			childView.alphaValue = 0
+			contentContainer.layoutSubtreeIfNeeded()
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.14
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				childView.animator().alphaValue = 1
+				previous.view.animator().alphaValue = 0
+			}, completionHandler: { [weak self, weak previous] in
+				Task { @MainActor [weak self, weak previous] in
+					guard let self, let previous, self.activeChild !== previous else { return }
+					previous.view.alphaValue = 1
+					previous.view.removeFromSuperview()
+					previous.removeFromParent()
+				}
+			})
+		} else {
+			childView.alphaValue = 1
+		}
 	}
 
 	@objc private func tabChanged(_ sender: NSSegmentedControl)

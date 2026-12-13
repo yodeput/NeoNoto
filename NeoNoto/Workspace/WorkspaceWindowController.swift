@@ -20,7 +20,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 	private var filesSidebarCollapseObservation: NSKeyValueObservation?
 	private weak var activeExpandedEditor: EditorViewController?
 	private var userManuallyResizedHeight = false
-	private var liveResizeInitialHeight: CGFloat?
+	private var userManuallyResizedWidth = false
+	private var liveResizeInitialSize: NSSize?
 	lazy var toolbarController = WorkspaceToolbarController(workspace: self)
 	lazy var quickOpenController = QuickOpenPanelController(workspace: self)
 
@@ -51,7 +52,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		let sidebar = NSSplitViewItem(viewController: filesSidebarController)
 		sidebar.canCollapse = true
 		sidebar.minimumThickness = 200
-		sidebar.maximumThickness = 320
+		sidebar.maximumThickness = 250
 		sidebar.preferredThicknessFraction = 0.22
 		sidebar.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
 		filesSidebarItem = sidebar
@@ -215,18 +216,22 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 
 	func windowWillStartLiveResize(_ notification: Notification)
 	{
-		liveResizeInitialHeight = window?.frame.height
+		liveResizeInitialSize = window?.frame.size
 	}
 
 	func windowDidEndLiveResize(_ notification: Notification)
 	{
-		if let initialHeight = liveResizeInitialHeight,
-		   let currentHeight = window?.frame.height,
-		   abs(currentHeight - initialHeight) > 1
+		if let initialSize = liveResizeInitialSize,
+		   let currentSize = window?.frame.size
 		{
-			userManuallyResizedHeight = true
+			if abs(currentSize.height - initialSize.height) > 1 {
+				userManuallyResizedHeight = true
+			}
+			if abs(currentSize.width - initialSize.width) > 1 {
+				userManuallyResizedWidth = true
+			}
 		}
-		liveResizeInitialHeight = nil
+		liveResizeInitialSize = nil
 	}
 
 	func windowDidResize(_ notification: Notification)
@@ -369,6 +374,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		findSidebarController.focus(replace: replace)
 	}
 
+	@IBAction func findInOpenFiles(_ sender: Any?)
+	{
+		findSidebarController.setSearchScope(.openFiles)
+		showFindSidebar(replace: false)
+	}
+
 	@IBAction func showQuickOpen(_ sender: Any?)
 	{
 		quickOpenController.present(initialQuery: "", relativeTo: window)
@@ -382,27 +393,67 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 	private func installQuickOpenMenuItemsIfNeeded()
 	{
 		guard let mainMenu = NSApp?.mainMenu else { return }
-		if let fileMenu = mainMenu.items.first(where: { $0.title == "File" })?.submenu,
-		   !fileMenu.items.contains(where: { $0.action == #selector(showQuickOpen(_:)) })
+		if let fileMenu = mainMenu.items.first(where: { $0.title == "File" })?.submenu
 		{
+			// Move Page Setup… off ⇧⌘P to ⌥⇧⌘P so ⇧⌘P opens Command Palette cleanly.
+			if let pageSetupItem = fileMenu.items.first(where: { $0.action == #selector(NSApplication.runPageLayout(_:)) }),
+			   pageSetupItem.keyEquivalent.lowercased() == "p"
+			{
+				pageSetupItem.keyEquivalent = "p"
+				pageSetupItem.keyEquivalentModifierMask = [.command, .option, .shift]
+			}
 			// Move Print… off ⌘P to ⌥⌘P so ⌘P opens Quick Open cleanly.
 			if let printItem = fileMenu.items.first(where: { $0.action == #selector(NSDocument.printDocument(_:)) }),
 			   printItem.keyEquivalent.lowercased() == "p" && printItem.keyEquivalentModifierMask == [.command]
 			{
 				printItem.keyEquivalentModifierMask = [.command, .option]
 			}
-			let quickOpen = NSMenuItem(title: "Quick Open…", action: #selector(showQuickOpen(_:)), keyEquivalent: "p")
-			quickOpen.keyEquivalentModifierMask = [.command]
-			let insertIndex = fileMenu.items.firstIndex(where: { $0.action == #selector(NSDocumentController.openDocument(_:)) }).map { $0 + 1 } ?? 0
-			fileMenu.insertItem(quickOpen, at: insertIndex)
+			if !fileMenu.items.contains(where: { $0.action == #selector(showQuickOpen(_:)) })
+			{
+				let quickOpen = NSMenuItem(title: "Quick Open…", action: #selector(showQuickOpen(_:)), keyEquivalent: "p")
+				quickOpen.keyEquivalentModifierMask = [.command]
+				let insertIndex = fileMenu.items.firstIndex(where: { $0.action == #selector(NSDocumentController.openDocument(_:)) }).map { $0 + 1 } ?? 0
+				fileMenu.insertItem(quickOpen, at: insertIndex)
+			}
 		}
-		if let viewMenu = mainMenu.items.first(where: { $0.title == "View" })?.submenu,
-		   !viewMenu.items.contains(where: { $0.action == #selector(showCommandPalette(_:)) })
+		if let editMenu = mainMenu.items.first(where: { $0.title == "Edit" })?.submenu,
+		   let findMenu = editMenu.items.first(where: { $0.title == "Find" })?.submenu,
+		   !findMenu.items.contains(where: { $0.action == #selector(findInOpenFiles(_:)) })
 		{
-			let palette = NSMenuItem(title: "Command Palette…", action: #selector(showCommandPalette(_:)), keyEquivalent: "P")
-			palette.keyEquivalentModifierMask = [.command, .shift]
-			viewMenu.insertItem(NSMenuItem.separator(), at: 0)
-			viewMenu.insertItem(palette, at: 0)
+			let findInFiles = NSMenuItem(title: "Find in Open Files…", action: #selector(findInOpenFiles(_:)), keyEquivalent: "f")
+			findInFiles.keyEquivalentModifierMask = [.command, .shift]
+			let insertIndex = findMenu.items.firstIndex(where: { $0.tag == 12 }).map { $0 + 1 } ?? min(2, findMenu.items.count)
+			findMenu.insertItem(findInFiles, at: insertIndex)
+		}
+		if let viewMenu = mainMenu.items.first(where: { $0.title == "View" })?.submenu
+		{
+			if !viewMenu.items.contains(where: { $0.action == #selector(showCommandPalette(_:)) })
+			{
+				let palette = NSMenuItem(title: "Command Palette…", action: #selector(showCommandPalette(_:)), keyEquivalent: "p")
+				palette.keyEquivalentModifierMask = [.command, .shift]
+				viewMenu.insertItem(NSMenuItem.separator(), at: 0)
+				viewMenu.insertItem(palette, at: 0)
+			}
+			if !viewMenu.items.contains(where: { $0.action == #selector(toggleFindSidebar(_:)) })
+			{
+				let rightSidebar = NSMenuItem(title: "Show Right Sidebar", action: #selector(toggleFindSidebar(_:)), keyEquivalent: "i")
+				rightSidebar.keyEquivalentModifierMask = [.command, .option]
+				let insertIndex = viewMenu.items.firstIndex(where: { $0.action == #selector(toggleSidebar(_:)) }).map { $0 + 1 } ?? min(2, viewMenu.items.count)
+				viewMenu.insertItem(rightSidebar, at: insertIndex)
+			}
+			if let invisiblesItem = viewMenu.items.first(where: { $0.action == #selector(EditorViewController.toggleShowInvisibles(_:)) }),
+			   invisiblesItem.keyEquivalent.isEmpty
+			{
+				invisiblesItem.keyEquivalent = "i"
+				invisiblesItem.keyEquivalentModifierMask = [.command, .shift]
+			}
+			if !viewMenu.items.contains(where: { $0.action == #selector(WorkspaceWindow.toggleWordWrap(_:)) })
+			{
+				let wordWrap = NSMenuItem(title: "Word Wrap", action: #selector(WorkspaceWindow.toggleWordWrap(_:)), keyEquivalent: "w")
+				wordWrap.keyEquivalentModifierMask = [.command, .control]
+				let insertIndex = viewMenu.items.firstIndex(where: { $0.action == #selector(EditorViewController.toggleMinimap(_:)) }).map { $0 + 1 } ?? viewMenu.items.count
+				viewMenu.insertItem(wordWrap, at: insertIndex)
+			}
 		}
 	}
 
@@ -434,69 +485,131 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 		if activeExpandedEditor !== editor {
 			activeExpandedEditor = editor
 			userManuallyResizedHeight = false
+			userManuallyResizedWidth = false
 		}
 		editor.onContentDidGrow = { [weak self, weak editor] in
 			guard let self, let editor,
 			      self.activeExpandedEditor === editor,
-			      !self.userManuallyResizedHeight else { return }
-			self.expandWindowHeightToFitIfNeeded(editor, animated: false)
+			      (!self.userManuallyResizedHeight || !self.userManuallyResizedWidth) else { return }
+			self.expandWindowToFitIfNeeded(editor, animated: false)
 		}
 		setContentController(editor)
 		editor.restoreViewState()
-		expandWindowHeightToFitIfNeeded(editor, animated: shouldAnimateTransitions)
+		expandWindowToFitIfNeeded(editor, animated: shouldAnimateTransitions)
 		window?.makeFirstResponder(editor.textView)
 		updateEditorToolbar()
 	}
 
 	func expandWindowHeightToFitIfNeeded(_ editor: EditorViewController, animated: Bool = false)
 	{
+		expandWindowToFitIfNeeded(editor, animated: animated)
+	}
+
+	func expandWindowToFitIfNeeded(_ editor: EditorViewController, animated: Bool = false)
+	{
 		guard let window,
 		      !window.styleMask.contains(.fullScreen),
 		      !window.isZoomed,
 		      !window.inLiveResize,
-		      !userManuallyResizedHeight,
+		      (!userManuallyResizedHeight || !userManuallyResizedWidth),
 		      let textView = editor.textView,
 		      let scrollView = textView.enclosingScrollView,
 		      let layoutManager = textView.layoutManager,
 		      let textContainer = textView.textContainer else { return }
 
-		let visibleViewportHeight = scrollView.contentView.bounds.height
-			- scrollView.contentView.contentInsets.top
-			- scrollView.contentView.contentInsets.bottom
-		guard visibleViewportHeight > 0 else { return }
+		let contentInsets = scrollView.contentView.contentInsets
+		let visibleViewportHeight = scrollView.contentView.bounds.height - contentInsets.top - contentInsets.bottom
+		let visibleViewportWidth = scrollView.contentView.bounds.width - contentInsets.left - contentInsets.right
+		guard visibleViewportHeight > 0, visibleViewportWidth > 0 else { return }
 
 		let visibleFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
 		let screenMargin: CGFloat = 24
-		let maxHeight: CGFloat
-		if let visibleFrame {
-			maxHeight = max(window.minSize.height, visibleFrame.height - screenMargin)
-		} else {
-			maxHeight = 1400
+		let maxHeight: CGFloat = visibleFrame.map { max(window.minSize.height, $0.height - screenMargin) } ?? 1400
+		let maxWidth: CGFloat = visibleFrame.map { max(window.minSize.width, $0.width - screenMargin) } ?? 1600
+
+		let text = textView.string
+		let nsText = text as NSString
+		let textLength = nsText.length
+
+		var targetWidth = window.frame.width
+		if !userManuallyResizedWidth && textLength > 0 {
+			let font = textView.font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+			let attributes: [NSAttributedString.Key: Any] = [.font: font]
+			let tabSpaces = String(repeating: " ", count: max(1, Int(Preferences.instance.tabSize)))
+			let scanLimit = min(textLength, 40_000)
+			var location = 0
+			var scannedLines = 0
+			var longestCharCount = 0
+			var longestLineWidth: CGFloat = 0
+
+			while location < scanLimit && scannedLines < 400 {
+				let lineRange = nsText.lineRange(for: NSRange(location: location, length: 0))
+				var contentLength = lineRange.length
+				while contentLength > 0 {
+					let ch = nsText.character(at: lineRange.location + contentLength - 1)
+					if ch == 10 || ch == 13 { contentLength -= 1 } else { break }
+				}
+				if contentLength > 0 {
+					let rawLine = nsText.substring(with: NSRange(location: lineRange.location, length: contentLength))
+					let expandedLine = rawLine.contains("\t") ? rawLine.replacingOccurrences(of: "\t", with: tabSpaces) : rawLine
+					let count = expandedLine.count
+					if count * 2 >= longestCharCount {
+						if count > longestCharCount { longestCharCount = count }
+						let lineWidth = (expandedLine as NSString).size(withAttributes: attributes).width
+						if lineWidth > longestLineWidth { longestLineWidth = lineWidth }
+					}
+				}
+				location = NSMaxRange(lineRange)
+				scannedLines += 1
+			}
+
+			let neededWidth = ceil(longestLineWidth + textView.textContainerInset.width * 2 + 32)
+			let widthDelta = ceil(neededWidth - visibleViewportWidth)
+			if widthDelta > 2 {
+				targetWidth = min(maxWidth, window.frame.width + widthDelta)
+			}
 		}
 
-		let delta: CGFloat
-		let textLength = (textView.string as NSString).length
-		if textLength > 20_000 {
-			delta = maxHeight - window.frame.height
-		} else {
-			layoutManager.ensureLayout(for: textContainer)
-			let usedHeight = layoutManager.usedRect(for: textContainer).height
-			let neededHeight = usedHeight + textView.textContainerInset.height * 2 + 24
-			delta = ceil(neededHeight - visibleViewportHeight)
+		var targetHeight = window.frame.height
+		if !userManuallyResizedHeight {
+			let heightDelta: CGFloat
+			if textLength > 20_000 {
+				heightDelta = maxHeight - window.frame.height
+			} else {
+				layoutManager.ensureLayout(for: textContainer)
+				let usedHeight = layoutManager.usedRect(for: textContainer).height
+				let neededHeight = usedHeight + textView.textContainerInset.height * 2 + 24
+				heightDelta = ceil(neededHeight - visibleViewportHeight)
+			}
+			if heightDelta > 2 {
+				targetHeight = min(maxHeight, window.frame.height + heightDelta)
+			}
 		}
 
-		guard delta > 2 else { return }
-
-		let targetHeight = min(maxHeight, window.frame.height + delta)
-		guard targetHeight > window.frame.height + 1 else { return }
+		let shouldGrowWidth = targetWidth > window.frame.width + 1
+		let shouldGrowHeight = targetHeight > window.frame.height + 1
+		guard shouldGrowWidth || shouldGrowHeight else { return }
 
 		var frame = window.frame
-		let topY = frame.maxY
-		frame.size.height = targetHeight
-		frame.origin.y = topY - targetHeight
+		if shouldGrowWidth {
+			let midX = frame.midX
+			frame.size.width = targetWidth
+			frame.origin.x = round(midX - targetWidth / 2)
+		}
+		if shouldGrowHeight {
+			let topY = frame.maxY
+			frame.size.height = targetHeight
+			frame.origin.y = topY - targetHeight
+		}
 
 		if let visibleFrame {
 			let edgeInset: CGFloat = 12
+			if frame.minX < visibleFrame.minX + edgeInset {
+				frame.origin.x = visibleFrame.minX + edgeInset
+			}
+			if frame.maxX > visibleFrame.maxX - edgeInset {
+				frame.origin.x = max(visibleFrame.minX + edgeInset, visibleFrame.maxX - edgeInset - frame.size.width)
+			}
 			if frame.minY < visibleFrame.minY + edgeInset {
 				frame.origin.y = visibleFrame.minY + edgeInset
 			}
@@ -512,6 +625,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 	{
 		activeExpandedEditor = nil
 		userManuallyResizedHeight = false
+		userManuallyResizedWidth = false
 		setContentController(welcomeController)
 		welcomeController.refreshRecentFiles()
 		if !findSidebarItem.isCollapsed {
@@ -732,14 +846,39 @@ final class WelcomeViewController: NSViewController
 		button.controlSize = .small
 		button.font = .systemFont(ofSize: 12, weight: .medium)
 		button.contentTintColor = .secondaryLabelColor
+		button.focusRingType = .none
+		button.refusesFirstResponder = true
 		return button
 	}
 
 	func setDropHighlighted(_ highlighted: Bool)
 	{
 		guard isViewLoaded else { return }
-		dropOverlay.isHidden = !highlighted
+		let shouldAnimate = view.window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
 		if highlighted { refreshAppearance() }
+		if shouldAnimate {
+			if highlighted, dropOverlay.isHidden {
+				dropOverlay.alphaValue = 0
+				dropOverlay.isHidden = false
+			}
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.14
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				dropOverlay.animator().alphaValue = highlighted ? 1 : 0
+			}, completionHandler: { [weak self] in
+				Task { @MainActor [weak self] in
+					guard let self else { return }
+					if !highlighted && self.dropOverlay.alphaValue <= 0.01 {
+						self.dropOverlay.isHidden = true
+					}
+				}
+			})
+		} else {
+			dropOverlay.alphaValue = highlighted ? 1 : 0
+			dropOverlay.isHidden = !highlighted
+		}
 	}
 
 	func refreshAppearance()
@@ -780,6 +919,7 @@ final class WelcomeViewController: NSViewController
 private final class WelcomeRecentFileButton: NSView
 {
 	private let onOpen: () -> Void
+	private let chevronView = NSImageView()
 	private var isHovered = false
 	private var trackingArea: NSTrackingArea?
 
@@ -813,11 +953,18 @@ private final class WelcomeRecentFileButton: NSView
 		folder.setContentCompressionResistancePriority(.fittingSizeCompression, for: .horizontal)
 		folder.translatesAutoresizingMaskIntoConstraints = false
 
+		chevronView.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?
+			.withSymbolConfiguration(.init(pointSize: 9.5, weight: .semibold))
+		chevronView.contentTintColor = .tertiaryLabelColor
+		chevronView.alphaValue = 0
+		chevronView.translatesAutoresizingMaskIntoConstraints = false
+
 		addSubview(icon)
 		addSubview(name)
 		addSubview(folder)
+		addSubview(chevronView)
 		NSLayoutConstraint.activate([
-			heightAnchor.constraint(equalToConstant: 26),
+			heightAnchor.constraint(equalToConstant: 28),
 			icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
 			icon.centerYAnchor.constraint(equalTo: centerYAnchor),
 			icon.widthAnchor.constraint(equalToConstant: 15),
@@ -825,8 +972,12 @@ private final class WelcomeRecentFileButton: NSView
 			name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 7),
 			name.centerYAnchor.constraint(equalTo: centerYAnchor),
 			folder.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 10),
-			folder.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+			folder.trailingAnchor.constraint(equalTo: chevronView.leadingAnchor, constant: -6),
 			folder.centerYAnchor.constraint(equalTo: centerYAnchor),
+			chevronView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+			chevronView.centerYAnchor.constraint(equalTo: centerYAnchor),
+			chevronView.widthAnchor.constraint(equalToConstant: 10),
+			chevronView.heightAnchor.constraint(equalToConstant: 10),
 		])
 	}
 
@@ -845,14 +996,14 @@ private final class WelcomeRecentFileButton: NSView
 	{
 		super.mouseEntered(with: event)
 		isHovered = true
-		updateHoverBackground()
+		updateHoverBackground(animated: true)
 	}
 
 	override func mouseExited(with event: NSEvent)
 	{
 		super.mouseExited(with: event)
 		isHovered = false
-		updateHoverBackground()
+		updateHoverBackground(animated: true)
 	}
 
 	override func mouseUp(with event: NSEvent)
@@ -861,11 +1012,37 @@ private final class WelcomeRecentFileButton: NSView
 		if bounds.contains(point) { onOpen() }
 	}
 
-	private func updateHoverBackground()
+	private func updateHoverBackground(animated: Bool = false)
 	{
-		effectiveAppearance.performAsCurrentDrawingAppearance {
-			layer?.backgroundColor = isHovered ? NSColor.labelColor.withAlphaComponent(0.08).cgColor : NSColor.clear.cgColor
+		let targetColor: CGColor = {
+			var resolved = NSColor.clear.cgColor
+			effectiveAppearance.performAsCurrentDrawingAppearance {
+				resolved = isHovered ? NSColor.labelColor.withAlphaComponent(0.08).cgColor : NSColor.clear.cgColor
+			}
+			return resolved
+		}()
+		let shouldAnimate = animated
+			&& window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+		if shouldAnimate {
+			if let layer {
+				let anim = CABasicAnimation(keyPath: "backgroundColor")
+				anim.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+				anim.toValue = targetColor
+				anim.duration = 0.12
+				anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				layer.add(anim, forKey: "hoverBackground")
+			}
+			NSAnimationContext.runAnimationGroup { context in
+				context.duration = 0.12
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				chevronView.animator().alphaValue = isHovered ? 1 : 0
+			}
+		} else {
+			chevronView.alphaValue = isHovered ? 1 : 0
 		}
+		layer?.backgroundColor = targetColor
 	}
 }
 
@@ -938,9 +1115,36 @@ private final class QuickOpenPanel: NSPanel
 	override var canBecomeMain: Bool { false }
 }
 
+private final class QuickOpenRoundedShadowView: NSView
+{
+	let cornerRadius: CGFloat
+
+	init(cornerRadius: CGFloat)
+	{
+		self.cornerRadius = cornerRadius
+		super.init(frame: .zero)
+		wantsLayer = true
+		layer?.masksToBounds = false
+		layer?.backgroundColor = NSColor.clear.cgColor
+		layer?.shadowColor = NSColor.black.cgColor
+		layer?.shadowOpacity = 0.28
+		layer?.shadowRadius = 14
+		layer?.shadowOffset = CGSize(width: 0, height: -5)
+	}
+
+	required init?(coder: NSCoder) { return nil }
+
+	override func layout()
+	{
+		super.layout()
+		layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+	}
+}
+
 @MainActor
 final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate
 {
+	private static let glassShadowInset: CGFloat = 20
 	private unowned let workspace: WorkspaceWindowController
 	let searchField = NSTextField()
 	let tableView = NSTableView()
@@ -950,8 +1154,15 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 	init(workspace: WorkspaceWindowController)
 	{
 		self.workspace = workspace
+		let usesLiquidGlassShadowWrapper: Bool
+		if #available(macOS 26.0, *) {
+			usesLiquidGlassShadowWrapper = true
+		} else {
+			usesLiquidGlassShadowWrapper = false
+		}
+		let extra = usesLiquidGlassShadowWrapper ? Self.glassShadowInset * 2 : 0
 		let panel = QuickOpenPanel(
-			contentRect: NSRect(x: 0, y: 0, width: 520, height: 340),
+			contentRect: NSRect(x: 0, y: 0, width: 520 + extra, height: 340 + extra),
 			styleMask: [.borderless, .nonactivatingPanel],
 			backing: .buffered,
 			defer: true
@@ -959,7 +1170,8 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 		panel.level = .floating
 		panel.isOpaque = false
 		panel.backgroundColor = .clear
-		panel.hasShadow = true
+		// Disable the square window-server shadow when wrapping NSGlassEffectView with a rounded shadow layer.
+		panel.hasShadow = !usesLiquidGlassShadowWrapper
 		panel.isMovableByWindowBackground = false
 		super.init(window: panel)
 		panel.delegate = self
@@ -970,31 +1182,72 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 
 	private func buildUI(in panel: NSPanel)
 	{
-		let container = NSVisualEffectView(frame: panel.contentRect(forFrameRect: panel.frame))
-		container.material = .popover
-		container.blendingMode = .behindWindow
-		container.state = .active
-		container.wantsLayer = true
-		container.layer?.cornerRadius = 12
-		container.layer?.cornerCurve = .continuous
-		container.layer?.borderWidth = 1
-		container.layer?.borderColor = NSColor.separatorColor.cgColor
-		container.layer?.masksToBounds = true
+		let frame = panel.contentRect(forFrameRect: panel.frame)
+		let contentHost: NSView
+		let rootView: NSView
+		if #available(macOS 26.0, *) {
+			let wrapper = NSView(frame: frame)
+			wrapper.wantsLayer = true
+			wrapper.layer?.backgroundColor = NSColor.clear.cgColor
 
-		let icon = NSImageView()
-		icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
-			.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
-		icon.contentTintColor = .secondaryLabelColor
-		icon.translatesAutoresizingMaskIntoConstraints = false
+			let shadowView = QuickOpenRoundedShadowView(cornerRadius: 16)
+			shadowView.translatesAutoresizingMaskIntoConstraints = false
+
+			let glass = NSGlassEffectView()
+			glass.translatesAutoresizingMaskIntoConstraints = false
+			glass.style = .regular
+			glass.cornerRadius = 16
+			glass.wantsLayer = true
+			glass.layer?.cornerRadius = 16
+			glass.layer?.cornerCurve = .continuous
+			glass.layer?.masksToBounds = true
+
+			let inner = NSView()
+			inner.translatesAutoresizingMaskIntoConstraints = false
+			inner.wantsLayer = true
+			inner.layer?.cornerRadius = 16
+			inner.layer?.cornerCurve = .continuous
+			inner.layer?.masksToBounds = true
+			glass.contentView = inner
+
+			wrapper.addSubview(shadowView)
+			wrapper.addSubview(glass)
+			let inset = Self.glassShadowInset
+			NSLayoutConstraint.activate([
+				glass.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: inset),
+				glass.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor, constant: -inset),
+				glass.topAnchor.constraint(equalTo: wrapper.topAnchor, constant: inset),
+				glass.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor, constant: -inset),
+				shadowView.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
+				shadowView.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
+				shadowView.topAnchor.constraint(equalTo: glass.topAnchor),
+				shadowView.bottomAnchor.constraint(equalTo: glass.bottomAnchor),
+				inner.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
+				inner.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
+				inner.topAnchor.constraint(equalTo: glass.topAnchor),
+				inner.bottomAnchor.constraint(equalTo: glass.bottomAnchor),
+			])
+			rootView = wrapper
+			contentHost = inner
+		} else {
+			let effect = NSVisualEffectView(frame: frame)
+			effect.material = .popover
+			effect.blendingMode = .behindWindow
+			effect.state = .active
+			effect.wantsLayer = true
+			effect.layer?.cornerRadius = 12
+			effect.layer?.cornerCurve = .continuous
+			effect.layer?.borderWidth = 1
+			effect.layer?.borderColor = NSColor.separatorColor.cgColor
+			effect.layer?.masksToBounds = true
+			rootView = effect
+			contentHost = effect
+		}
 
 		searchField.placeholderString = "Quick Open — files, @symbols, :line, >commands"
 		searchField.font = .systemFont(ofSize: 15)
-		searchField.isBordered = false
-		searchField.drawsBackground = false
-		searchField.focusRingType = .none
 		searchField.delegate = self
 		searchField.setAccessibilityLabel("Quick Open Search")
-		searchField.translatesAutoresizingMaskIntoConstraints = false
 
 		let divider = NSBox()
 		divider.boxType = .separator
@@ -1028,65 +1281,172 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 		emptyLabel.isHidden = true
 		emptyLabel.translatesAutoresizingMaskIntoConstraints = false
 
-		container.addSubview(icon)
-		container.addSubview(searchField)
-		container.addSubview(divider)
-		container.addSubview(scrollView)
-		container.addSubview(emptyLabel)
+		contentHost.addSubview(divider)
+		contentHost.addSubview(scrollView)
+		contentHost.addSubview(emptyLabel)
+
+		if #available(macOS 26.0, *) {
+			let searchContainer = LiquidGlassInputContainer(field: searchField, symbolName: "magnifyingglass", height: 34)
+			contentHost.addSubview(searchContainer)
+			NSLayoutConstraint.activate([
+				searchContainer.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor, constant: 12),
+				searchContainer.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: -12),
+				searchContainer.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: 12),
+				divider.topAnchor.constraint(equalTo: searchContainer.bottomAnchor, constant: 10),
+			])
+		} else {
+			let icon = NSImageView()
+			icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
+				.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+			icon.contentTintColor = .secondaryLabelColor
+			icon.translatesAutoresizingMaskIntoConstraints = false
+
+			searchField.isBordered = false
+			searchField.drawsBackground = false
+			searchField.focusRingType = .none
+			searchField.translatesAutoresizingMaskIntoConstraints = false
+
+			contentHost.addSubview(icon)
+			contentHost.addSubview(searchField)
+			NSLayoutConstraint.activate([
+				icon.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor, constant: 14),
+				icon.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
+				icon.widthAnchor.constraint(equalToConstant: 18),
+				icon.heightAnchor.constraint(equalToConstant: 18),
+				searchField.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
+				searchField.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: -14),
+				searchField.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: 12),
+				searchField.heightAnchor.constraint(equalToConstant: 24),
+				divider.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 10),
+			])
+		}
 
 		NSLayoutConstraint.activate([
-			icon.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
-			icon.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
-			icon.widthAnchor.constraint(equalToConstant: 18),
-			icon.heightAnchor.constraint(equalToConstant: 18),
-			searchField.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
-			searchField.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
-			searchField.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
-			searchField.heightAnchor.constraint(equalToConstant: 24),
-			divider.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-			divider.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-			divider.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 10),
+			divider.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
+			divider.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
 			divider.heightAnchor.constraint(equalToConstant: 1),
-			scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-			scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+			scrollView.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
+			scrollView.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
 			scrollView.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 4),
-			scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
+			scrollView.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor, constant: -6),
 			emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
 			emptyLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
 		])
 
-		panel.contentView = container
+		panel.contentView = rootView
+	}
+
+	private var isDismissing = false
+
+	private var shouldAnimatePanel: Bool
+	{
+		!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+	}
+
+	@IBAction func showQuickOpen(_ sender: Any?)
+	{
+		if window?.isVisible == true && !searchField.stringValue.hasPrefix(">") {
+			dismiss()
+		} else {
+			present(initialQuery: "", relativeTo: workspace.window)
+		}
+	}
+
+	@IBAction func showCommandPalette(_ sender: Any?)
+	{
+		if window?.isVisible == true && searchField.stringValue.hasPrefix(">") {
+			dismiss()
+		} else {
+			present(initialQuery: ">", relativeTo: workspace.window)
+		}
 	}
 
 	func present(initialQuery: String, relativeTo parentWindow: NSWindow?)
 	{
 		guard let panel = window else { return }
+		isDismissing = false
 		panel.appearance = parentWindow?.appearance
+		let topOffset: CGFloat
+		if #available(macOS 26.0, *) {
+			topOffset = max(0, 72 - Self.glassShadowInset)
+		} else {
+			topOffset = 72
+		}
+		let targetOrigin: NSPoint
 		if let parentFrame = parentWindow?.frame {
 			let x = parentFrame.midX - panel.frame.width / 2
-			let y = parentFrame.maxY - panel.frame.height - 72
-			panel.setFrameOrigin(NSPoint(x: x, y: max(parentFrame.minY + 40, y)))
+			let y = parentFrame.maxY - panel.frame.height - topOffset
+			targetOrigin = NSPoint(x: x, y: max(parentFrame.minY + 40, y))
 		} else {
 			panel.center()
+			targetOrigin = panel.frame.origin
 		}
 		searchField.stringValue = initialQuery
 		reloadItems()
-		panel.makeKeyAndOrderFront(nil)
-		panel.makeFirstResponder(searchField)
-		if let editor = searchField.currentEditor() {
-			editor.selectedRange = NSRange(location: (initialQuery as NSString).length, length: 0)
+		if shouldAnimatePanel {
+			panel.alphaValue = 0
+			panel.setFrameOrigin(NSPoint(x: targetOrigin.x, y: targetOrigin.y + 8))
+			panel.makeKeyAndOrderFront(nil)
+			if panel.hasShadow { panel.invalidateShadow() }
+			panel.makeFirstResponder(searchField)
+			if let editor = searchField.currentEditor() {
+				editor.selectedRange = NSRange(location: (initialQuery as NSString).length, length: 0)
+			}
+			NSAnimationContext.runAnimationGroup { context in
+				context.duration = 0.15
+				context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+				panel.animator().alphaValue = 1
+				panel.animator().setFrameOrigin(targetOrigin)
+			}
+		} else {
+			panel.alphaValue = 1
+			panel.setFrameOrigin(targetOrigin)
+			panel.makeKeyAndOrderFront(nil)
+			if panel.hasShadow { panel.invalidateShadow() }
+			panel.makeFirstResponder(searchField)
+			if let editor = searchField.currentEditor() {
+				editor.selectedRange = NSRange(location: (initialQuery as NSString).length, length: 0)
+			}
 		}
+	}
+
+	private func animateOut(restoreParentKey: Bool)
+	{
+		guard let panel = window, !isDismissing else { return }
+		guard shouldAnimatePanel && panel.isVisible else {
+			panel.orderOut(nil)
+			if restoreParentKey { workspace.window?.makeKeyAndOrderFront(nil) }
+			return
+		}
+		isDismissing = true
+		let exitOrigin = NSPoint(x: panel.frame.origin.x, y: panel.frame.origin.y + 6)
+		NSAnimationContext.runAnimationGroup({ context in
+			context.duration = 0.11
+			context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+			panel.animator().alphaValue = 0
+			panel.animator().setFrameOrigin(exitOrigin)
+		}, completionHandler: { [weak self] in
+			Task { @MainActor [weak self] in
+				guard let self else { return }
+				if self.isDismissing {
+					self.window?.orderOut(nil)
+					self.window?.alphaValue = 1
+					self.isDismissing = false
+					if restoreParentKey { self.workspace.window?.makeKeyAndOrderFront(nil) }
+				}
+			}
+		})
 	}
 
 	func dismiss()
 	{
-		window?.orderOut(nil)
-		workspace.window?.makeKeyAndOrderFront(nil)
+		animateOut(restoreParentKey: true)
 	}
 
 	func windowDidResignKey(_ notification: Notification)
 	{
-		window?.orderOut(nil)
+		animateOut(restoreParentKey: false)
 	}
 
 	func reloadItems()
@@ -1174,13 +1534,14 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 		var list: [QuickOpenItem] = [
 			QuickOpenItem(title: "New Document", subtitle: "File", symbolName: "doc.badge.plus", shortcut: "⌘N", kind: .command { NSDocumentController.shared.newDocument(nil) }),
 			QuickOpenItem(title: "Open…", subtitle: "File", symbolName: "folder", shortcut: "⌘O", kind: .command { NSDocumentController.shared.openDocument(nil) }),
-			QuickOpenItem(title: "Toggle Left Sidebar", subtitle: "View", symbolName: "sidebar.left", shortcut: "", kind: .command { [weak self] in self?.workspace.toggleSidebar(nil) }),
-			QuickOpenItem(title: "Toggle Right Sidebar", subtitle: "View", symbolName: "sidebar.right", shortcut: "", kind: .command { [weak self] in self?.workspace.toggleFindSidebar(nil) }),
+			QuickOpenItem(title: "Quick Open…", subtitle: "File", symbolName: "magnifyingglass.circle", shortcut: "⌘P", kind: .command { [weak self] in self?.workspace.showQuickOpen(nil) }),
+			QuickOpenItem(title: "Toggle Left Sidebar", subtitle: "View", symbolName: "sidebar.left", shortcut: "⌃⌘S", kind: .command { [weak self] in self?.workspace.toggleSidebar(nil) }),
+			QuickOpenItem(title: "Toggle Right Sidebar", subtitle: "View", symbolName: "sidebar.right", shortcut: "⌥⌘I", kind: .command { [weak self] in self?.workspace.toggleFindSidebar(nil) }),
 			QuickOpenItem(title: "Find in Document", subtitle: "Find", symbolName: "magnifyingglass", shortcut: "⌘F", kind: .command { [weak self] in
 				self?.workspace.findSidebarController.setSearchScope(.currentFile)
 				self?.workspace.showFindSidebar(replace: false)
 			}),
-			QuickOpenItem(title: "Find in Open Files", subtitle: "Find", symbolName: "doc.text.magnifyingglass", shortcut: "", kind: .command { [weak self] in
+			QuickOpenItem(title: "Find in Open Files", subtitle: "Find", symbolName: "doc.text.magnifyingglass", shortcut: "⇧⌘F", kind: .command { [weak self] in
 				self?.workspace.findSidebarController.setSearchScope(.openFiles)
 				self?.workspace.showFindSidebar(replace: false)
 			}),
@@ -1196,10 +1557,10 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 				QuickOpenItem(title: "Sort Selected Lines", subtitle: "Edit > Lines", symbolName: "arrow.up.arrow.down", shortcut: "", kind: .command { editor.sortSelectedLines(nil) }),
 				QuickOpenItem(title: "Deduplicate Selected Lines", subtitle: "Edit > Lines", symbolName: "line.3.horizontal.decrease", shortcut: "", kind: .command { editor.deduplicateSelectedLines(nil) }),
 				QuickOpenItem(title: "Trim Trailing Whitespace", subtitle: "Edit > Lines", symbolName: "scissors", shortcut: "", kind: .command { editor.trimTrailingWhitespace(nil) }),
-				QuickOpenItem(title: "Toggle Line Numbers", subtitle: "View", symbolName: "list.number", shortcut: "", kind: .command { doc.editorController?.toggleLineNumbers(nil) }),
-				QuickOpenItem(title: "Toggle Invisible Characters", subtitle: "View", symbolName: "eye", shortcut: "", kind: .command { doc.editorController?.toggleShowInvisibles(nil) }),
-				QuickOpenItem(title: "Toggle Minimap", subtitle: "View", symbolName: "chart.bar.doc.horizontal", shortcut: "", kind: .command { doc.editorController?.toggleMinimap(nil) }),
-				QuickOpenItem(title: "Toggle Word Wrap", subtitle: "View", symbolName: "text.word.spacing", shortcut: "", kind: .command { Preferences.instance.wrapsLines.toggle() }),
+				QuickOpenItem(title: "Toggle Line Numbers", subtitle: "View", symbolName: "list.number", shortcut: "⌥⌘L", kind: .command { doc.editorController?.toggleLineNumbers(nil) }),
+				QuickOpenItem(title: "Toggle Invisible Characters", subtitle: "View", symbolName: "eye", shortcut: "⇧⌘I", kind: .command { doc.editorController?.toggleShowInvisibles(nil) }),
+				QuickOpenItem(title: "Toggle Minimap", subtitle: "View", symbolName: "chart.bar.doc.horizontal", shortcut: "⌃⇧⌘M", kind: .command { doc.editorController?.toggleMinimap(nil) }),
+				QuickOpenItem(title: "Toggle Word Wrap", subtitle: "View", symbolName: "text.word.spacing", shortcut: "⌃⌘W", kind: .command { Preferences.instance.wrapsLines.toggle() }),
 			])
 		}
 		return list

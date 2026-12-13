@@ -15,8 +15,7 @@ extension EditorTheme
 /// The split view shares one translucent surface, including the space around the editor card.
 final class TranslucentWindowShellController: NSViewController
 {
-	private var glassSurfaceView: NSView?
-	private var fallbackTintView: NSView?
+	private var tintOverlayView: NSView?
 
 	func install(_ splitController: NSSplitViewController)
 	{
@@ -25,39 +24,23 @@ final class TranslucentWindowShellController: NSViewController
 		background.blendingMode = .behindWindow
 		background.autoresizingMask = [.width, .height]
 		view = WindowShellView(materialView: background)
-		let content: NSView
-		if #available(macOS 26.0, *) {
-			let glass = NSGlassEffectView()
-			glass.style = .clear
-			glass.cornerRadius = 0
-			let glassContent = NSView()
-			glass.contentView = glassContent
-			background.addSubview(glass)
-			pin(glass, to: background)
-			pin(glassContent, to: glass)
-			glassSurfaceView = glass
-			content = glassContent
-		} else {
-			let tintOverlay = NSView()
-			tintOverlay.wantsLayer = true
-			background.addSubview(tintOverlay)
-			pin(tintOverlay, to: background)
-			fallbackTintView = tintOverlay
-			content = background
-		}
+		// Avoid layering a full-window NSGlassEffectView behind the unified NSToolbar,
+		// which causes glass-over-glass square compositing outlines when toolbar buttons are clicked.
+		let tintOverlay = NSView()
+		tintOverlay.wantsLayer = true
+		background.addSubview(tintOverlay)
+		pin(tintOverlay, to: background)
+		tintOverlayView = tintOverlay
 		addChild(splitController)
-		content.addSubview(splitController.view)
-		pin(splitController.view, to: content)
+		background.addSubview(splitController.view)
+		pin(splitController.view, to: background)
 		applyThemeTint(Preferences.instance.editorTheme)
 	}
 
 	func applyThemeTint(_ theme: EditorTheme)
 	{
 		let isDark = theme.editorBackground.isDarkColor
-		if #available(macOS 26.0, *), let glass = glassSurfaceView as? NSGlassEffectView {
-			glass.tintColor = theme.translucentWindowTint(intensity: isDark ? 0.30 : 0.34)
-		}
-		if let tintView = fallbackTintView {
+		if let tintView = tintOverlayView {
 			tintView.layer?.backgroundColor = theme.translucentWindowTint(intensity: isDark ? 0.22 : 0.26).cgColor
 		}
 	}

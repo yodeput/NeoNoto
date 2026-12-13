@@ -87,6 +87,8 @@ private struct AppearanceModeCard: View
 	let mode: AppearanceMode
 	let selected: Bool
 	let action: () -> Void
+	@State private var isHovered = false
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	var body: some View
 	{
@@ -100,15 +102,23 @@ private struct AppearanceModeCard: View
 				.clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 				.overlay {
 					RoundedRectangle(cornerRadius: 8, style: .continuous)
-						.strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.14),
+						.strokeBorder(selected ? Color.accentColor : Color.primary.opacity(isHovered ? 0.28 : 0.14),
 							lineWidth: selected ? 2.5 : 1)
 				}
+				.scaleEffect(isHovered && !reduceMotion ? 1.03 : 1.0)
+				.shadow(color: .black.opacity(isHovered ? 0.12 : 0), radius: 4, y: 2)
 				Text(mode.title)
 					.font(.system(size: 12, weight: selected ? .medium : .regular))
-					.foregroundStyle(selected ? .primary : .secondary)
+					.foregroundStyle(selected || isHovered ? .primary : .secondary)
 			}
 		}
 		.buttonStyle(.plain)
+		.onHover { hovering in
+			withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+				isHovered = hovering
+			}
+		}
+		.animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.78), value: selected)
 		.accessibilityLabel("\(mode.title) appearance")
 		.accessibilityAddTraits(selected ? [.isSelected] : [])
 	}
@@ -199,6 +209,8 @@ private struct CodeThemeThumbnailCard: View
 	let item: CodeThemeThumbnailItem
 	let selected: Bool
 	let action: () -> Void
+	@State private var isHovered = false
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	var body: some View
 	{
@@ -241,18 +253,26 @@ private struct CodeThemeThumbnailCard: View
 				.clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
 				.overlay {
 					RoundedRectangle(cornerRadius: 7, style: .continuous)
-						.strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.16),
+						.strokeBorder(selected ? Color.accentColor : Color.primary.opacity(isHovered ? 0.30 : 0.16),
 							lineWidth: selected ? 2.5 : 1)
 				}
+				.scaleEffect(isHovered && !reduceMotion ? 1.03 : 1.0)
+				.shadow(color: .black.opacity(isHovered ? 0.12 : 0), radius: 4, y: 2)
 
 				Text(item.shortTitle)
 					.font(.system(size: 11.5, weight: selected ? .medium : .regular))
-					.foregroundStyle(selected ? .primary : .secondary)
+					.foregroundStyle(selected || isHovered ? .primary : .secondary)
 					.lineLimit(1)
 					.frame(maxWidth: 70)
 			}
 		}
 		.buttonStyle(.plain)
+		.onHover { hovering in
+			withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+				isHovered = hovering
+			}
+		}
+		.animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.78), value: selected)
 		.help(item.name)
 		.accessibilityLabel("\(item.name) theme")
 		.accessibilityAddTraits(selected ? [.isSelected] : [])

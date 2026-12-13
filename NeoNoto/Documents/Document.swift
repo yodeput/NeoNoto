@@ -379,6 +379,32 @@ class Document: NSDocument
 		}
 	}
 
+	override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType, completionHandler: @escaping (Error?) -> Void)
+	{
+		let isUserInitiatedSave: Bool
+		switch saveOperation {
+		case .saveOperation, .saveAsOperation, .saveToOperation:
+			isUserInitiatedSave = true
+		default:
+			isUserInitiatedSave = false
+		}
+		super.save(to: url, ofType: typeName, for: saveOperation) { [weak self] error in
+			if isUserInitiatedSave {
+				DispatchQueue.main.async {
+					if let error {
+						let nsError = error as NSError
+						if !(nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError) {
+							self?.editorController?.showActionFeedback(.saveFailed)
+						}
+					} else {
+						self?.editorController?.showActionFeedback(.saved)
+					}
+				}
+			}
+			completionHandler(error)
+		}
+	}
+
 	override func revert(toContentsOf url: URL, ofType typeName: String) throws
 	{
 		if url.isFileURL

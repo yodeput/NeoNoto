@@ -162,10 +162,35 @@ class HUDInfoBarController: NSViewController, InteractiveInfoBar, NSPopoverDeleg
 	{
 		guard isShowingSelection != active else { return }
 		isShowingSelection = active
-		selectionDot.isHidden = !active
-		selectionDotWidthConstraint?.constant = active ? 5.0 : 0.0
-		selectionDotSpacingConstraint?.constant = active ? 6.0 : 0.0
+		let shouldAnimate = view.window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
 		labelCharacters.textColor = active ? .controlAccentColor : .labelColor
+		if shouldAnimate {
+			if active, selectionDot.isHidden {
+				selectionDot.alphaValue = 0
+				selectionDot.isHidden = false
+			}
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.16
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				context.allowsImplicitAnimation = true
+				selectionDotWidthConstraint?.animator().constant = active ? 5.0 : 0.0
+				selectionDotSpacingConstraint?.animator().constant = active ? 6.0 : 0.0
+				selectionDot.animator().alphaValue = active ? 1 : 0
+				view.layoutSubtreeIfNeeded()
+			}, completionHandler: { [weak self] in
+				DispatchQueue.main.async {
+					guard let self else { return }
+					self.selectionDot.isHidden = !self.isShowingSelection
+				}
+			})
+		} else {
+			selectionDot.alphaValue = active ? 1 : 0
+			selectionDot.isHidden = !active
+			selectionDotWidthConstraint?.constant = active ? 5.0 : 0.0
+			selectionDotSpacingConstraint?.constant = active ? 6.0 : 0.0
+		}
 	}
 
 	func setLanguage(_ name: String)
@@ -760,7 +785,19 @@ final class HUDHoverBackdropView: NSView
 
 	private func updateAppearance()
 	{
-		layer?.backgroundColor = isHovered ? NSColor.labelColor.withAlphaComponent(0.09).cgColor : NSColor.clear.cgColor
+		let targetColor = isHovered ? NSColor.labelColor.withAlphaComponent(0.09).cgColor : NSColor.clear.cgColor
+		if window != nil,
+		   !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+		   ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+		   let layer {
+			let anim = CABasicAnimation(keyPath: "backgroundColor")
+			anim.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+			anim.toValue = targetColor
+			anim.duration = 0.12
+			anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+			layer.add(anim, forKey: "hoverBackground")
+		}
+		layer?.backgroundColor = targetColor
 	}
 }
 
@@ -866,7 +903,19 @@ final class HUDInteractivePillView: NSView
 	private func updateHoverAppearance()
 	{
 		let hoverBase = baseTextColor ?? NSColor.labelColor
-		layer?.backgroundColor = isHovered ? hoverBase.withAlphaComponent(0.10).cgColor : NSColor.clear.cgColor
+		let targetColor = isHovered ? hoverBase.withAlphaComponent(0.10).cgColor : NSColor.clear.cgColor
+		if window != nil,
+		   !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+		   ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+		   let layer {
+			let anim = CABasicAnimation(keyPath: "backgroundColor")
+			anim.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+			anim.toValue = targetColor
+			anim.duration = 0.12
+			anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+			layer.add(anim, forKey: "hoverBackground")
+		}
+		layer?.backgroundColor = targetColor
 		if let baseTextColor {
 			label.textColor = isHovered ? baseTextColor : baseTextColor.withAlphaComponent(0.85)
 		} else {
@@ -912,6 +961,7 @@ final class HUDGoToLinePopoverController: NSViewController, NSTextFieldDelegate
 {
 	private let totalLines: Int
 	private let lineField = NSTextField()
+	private lazy var lineContainer = LiquidGlassInputContainer(field: lineField, symbolName: "number", height: 28)
 	private let hintLabel = NSTextField(labelWithString: "")
 	var onSubmit: ((Int) -> Bool)?
 	var onCancel: (() -> Void)?
@@ -926,7 +976,7 @@ final class HUDGoToLinePopoverController: NSViewController, NSTextFieldDelegate
 
 	override func loadView()
 	{
-		let container = NSView(frame: NSRect(x: 0, y: 0, width: 214, height: 68))
+		let container = NSView(frame: NSRect(x: 0, y: 0, width: 224, height: 74))
 
 		let title = NSTextField(labelWithString: "Go to Line")
 		title.font = .systemFont(ofSize: 11, weight: .semibold)
@@ -946,30 +996,32 @@ final class HUDGoToLinePopoverController: NSViewController, NSTextFieldDelegate
 		lineField.target = self
 		lineField.action = #selector(submit(_:))
 		lineField.setAccessibilityLabel("Line number")
-		lineField.translatesAutoresizingMaskIntoConstraints = false
 
 		let goButton = NSButton(title: "Go", target: self, action: #selector(submit(_:)))
 		goButton.bezelStyle = .rounded
 		goButton.controlSize = .small
 		goButton.keyEquivalent = "\r"
+		goButton.setContentHuggingPriority(.required, for: .horizontal)
+		goButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 		goButton.translatesAutoresizingMaskIntoConstraints = false
 
 		container.addSubview(title)
 		container.addSubview(hintLabel)
-		container.addSubview(lineField)
+		container.addSubview(lineContainer)
 		container.addSubview(goButton)
 
 		NSLayoutConstraint.activate([
+			container.widthAnchor.constraint(equalToConstant: 224),
 			title.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
 			title.topAnchor.constraint(equalTo: container.topAnchor, constant: 10),
 			hintLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
 			hintLabel.centerYAnchor.constraint(equalTo: title.centerYAnchor),
-			lineField.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-			lineField.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 6),
-			lineField.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -12),
-			goButton.leadingAnchor.constraint(equalTo: lineField.trailingAnchor, constant: 6),
+			lineContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+			lineContainer.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 6),
+			lineContainer.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -12),
+			goButton.leadingAnchor.constraint(equalTo: lineContainer.trailingAnchor, constant: 6),
 			goButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-			goButton.centerYAnchor.constraint(equalTo: lineField.centerYAnchor),
+			goButton.centerYAnchor.constraint(equalTo: lineContainer.centerYAnchor),
 		])
 
 		self.view = container
@@ -987,6 +1039,16 @@ final class HUDGoToLinePopoverController: NSViewController, NSTextFieldDelegate
 			hintLabel.stringValue = "Out of range"
 			hintLabel.textColor = .systemRed
 			NSSound.beep()
+			if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+			   ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+				let shakeTarget: NSView = lineContainer
+				shakeTarget.wantsLayer = true
+				let shake = CAKeyframeAnimation(keyPath: "transform.translation.x")
+				shake.timingFunction = CAMediaTimingFunction(name: .linear)
+				shake.duration = 0.24
+				shake.values = [0, -5, 5, -3.5, 3.5, -1.5, 0]
+				shakeTarget.layer?.add(shake, forKey: "invalidShake")
+			}
 			return
 		}
 	}
@@ -1098,6 +1160,12 @@ final class HUDStatsPopoverController: NSViewController
 		].joined(separator: "\n")
 		NSPasteboard.general.clearContents()
 		NSPasteboard.general.setString(summary, forType: .string)
+		if let button = sender as? NSButton {
+			button.title = "Copied"
+			DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak button] in
+				button?.title = "Copy All Stats"
+			}
+		}
 	}
 }
 

@@ -25,11 +25,15 @@ let kRulerMargin: CGFloat = 10.0
 
 class LineNumbersRulerView: NSRulerView
 {
-	private let minimumThickness: CGFloat = 28.0
-	private let leadingTextInset: CGFloat = 8.0
 	private let trailingTextInset: CGFloat = 9.0
-	private let pillLeadingInset: CGFloat = 4.0
 	private let pillTrailingInset: CGFloat = 5.0
+
+	private var effectiveLeadingInset: CGFloat
+	{
+		let margin = textView?.textContainerInset.width ?? CGFloat(Preferences.instance.editorMargin)
+		let fragmentPadding = textView?.textContainer?.lineFragmentPadding ?? 5.0
+		return margin + fragmentPadding
+	}
 
 	private var usesDefaultSystemFont: Bool = !Preferences.instance.hasCustomLineNumbersFont
 
@@ -339,7 +343,7 @@ class LineNumbersRulerView: NSRulerView
 		let selectedWidth = sampleString.size(withAttributes: selectedNumberTextAttributes).width
 		let digitsWidth = max(regularWidth, selectedWidth)
 
-		return ceil(max(minimumThickness, leadingTextInset + digitsWidth + trailingTextInset))
+		return ceil(effectiveLeadingInset + digitsWidth + trailingTextInset)
 	}
 
 	// MARK: - Internal Helpers (Testable)
@@ -420,8 +424,9 @@ class LineNumbersRulerView: NSRulerView
 			drawCurrentLineHighlight(in: lineBandRect, numberHeight: numberSize.height)
 		}
 
-		let textMinX = usesRTL ? trailingTextInset : leadingTextInset
-		let textWidth = max(0, bounds.width - leadingTextInset - trailingTextInset)
+		let leadingInset = effectiveLeadingInset
+		let textMinX = usesRTL ? trailingTextInset : leadingInset
+		let textWidth = max(0, bounds.width - leadingInset - trailingTextInset)
 		let drawY = lineBandRect.minY + (lineBandRect.height - numberSize.height) / 2.0
 		let drawRect = CGRect(x: textMinX, y: drawY, width: textWidth, height: numberSize.height)
 
@@ -431,8 +436,9 @@ class LineNumbersRulerView: NSRulerView
 	private func drawCurrentLineHighlight(in lineBandRect: NSRect, numberHeight: CGFloat)
 	{
 		let pillHeight = min(lineBandRect.height, max(numberHeight + 3.0, lineBandRect.height - 2.0))
-		let pillMinX = usesRTL ? pillTrailingInset : pillLeadingInset
-		let pillMaxX = bounds.width - (usesRTL ? pillLeadingInset : pillTrailingInset)
+		let pillLeading = max(2.0, effectiveLeadingInset - 4.0)
+		let pillMinX = usesRTL ? pillTrailingInset : pillLeading
+		let pillMaxX = bounds.width - (usesRTL ? pillLeading : pillTrailingInset)
 		let pillWidth = max(0, pillMaxX - pillMinX)
 
 		guard pillWidth > 0, pillHeight > 0 else

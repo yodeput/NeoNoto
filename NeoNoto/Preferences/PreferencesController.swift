@@ -429,6 +429,8 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 			hosting.sizingOptions = []
 			window.styleMask.insert(.fullSizeContentView)
 			window.titlebarAppearsTransparent = true
+			window.titleVisibility = .hidden
+			window.titlebarSeparatorStyle = .none
 			window.toolbarStyle = .unified
 			window.minSize = NSSize(width: 700, height: 520)
 			window.contentViewController = hosting
@@ -493,11 +495,44 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 		showPreferencesWindow()
 	}
 
+	func showShortcutsPage()
+	{
+		if let selectPane = selectModernPane {
+			selectPane(.shortcuts)
+			showPreferencesWindow()
+			return
+		}
+		if let index = names.firstIndex(of: "Shortcuts") {
+			list.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+		}
+		showPreferencesWindow()
+	}
+
+	private var shouldAnimateSettingsWindow: Bool
+	{
+		!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+	}
+
 	func showPreferencesWindow()
 	{
-		showWindow(nil)
-		window?.makeKeyAndOrderFront(nil)
-		NSApp.activate(ignoringOtherApps: true)
+		let wasVisible = window?.isVisible == true
+		if !wasVisible, shouldAnimateSettingsWindow, let window {
+			window.alphaValue = 0
+			showWindow(nil)
+			window.makeKeyAndOrderFront(nil)
+			NSApp.activate(ignoringOtherApps: true)
+			NSAnimationContext.runAnimationGroup { context in
+				context.duration = 0.16
+				context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+				window.animator().alphaValue = 1
+			}
+		} else {
+			window?.alphaValue = 1
+			showWindow(nil)
+			window?.makeKeyAndOrderFront(nil)
+			NSApp.activate(ignoringOtherApps: true)
+		}
 	}
 
 	func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier]
@@ -600,9 +635,14 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 		guard pages.indices.contains(row) else { return }
 		if !isTraversingHistory { navigation.visit(row) }
 		updateNavigationItems()
-		selectedPage?.view.removeFromSuperview()
-		selectedPage?.removeFromParent()
+		let previous = selectedPage
 		let page = pages[row]
+		guard previous !== page else { return }
+		let shouldAnimate = previous != nil && window?.isVisible == true && shouldAnimateSettingsWindow
+		if !shouldAnimate {
+			previous?.view.removeFromSuperview()
+			previous?.removeFromParent()
+		}
 		detailController.addChild(page)
 		let view = page.view
 		view.translatesAutoresizingMaskIntoConstraints = false
@@ -615,6 +655,25 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 		])
 		selectedPage = page
 		window?.title = names[row]
+		if shouldAnimate, let previous {
+			view.alphaValue = 0
+			detail.layoutSubtreeIfNeeded()
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.14
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				view.animator().alphaValue = 1
+				previous.view.animator().alphaValue = 0
+			}, completionHandler: { [weak self, weak previous] in
+				DispatchQueue.main.async {
+					guard let self, let previous, self.selectedPage !== previous else { return }
+					previous.view.alphaValue = 1
+					previous.view.removeFromSuperview()
+					previous.removeFromParent()
+				}
+			})
+		} else {
+			view.alphaValue = 1
+		}
 	}
 }
 

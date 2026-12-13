@@ -52,6 +52,10 @@ class AppDelegate: NSObject, NSApplicationDelegate
 		isLoginLaunch && !Preferences.instance.showsEditorAtLogin
 	}
 	fileprivate lazy var preferencesController = SettingsWindowController()
+	fileprivate lazy var helpWindowController = HelpWindowController(
+		openShortcuts: { [weak self] in self?.showKeyboardShortcuts(nil) },
+		openRepository: { [weak self] in self?.openGitHubRepository(nil) }
+	)
 	private(set) var workspaceWindowController: WorkspaceWindowController?
 	fileprivate let aboutWindowController = TRexAboutWindowController(windowNibName: "PFAboutWindow")
 	#if SPARKLE
@@ -126,6 +130,7 @@ class AppDelegate: NSObject, NSApplicationDelegate
 		statusBarController = StatusBarController()
 		makePreferencesController()
 		makeAboutWindow()
+		configureHelpMenu()
 
 		updateInfoBarModeMenuItems()
 
@@ -237,13 +242,63 @@ class AppDelegate: NSObject, NSApplicationDelegate
 	{
 		_ = preferencesController
 	}
+
+	private func configureHelpMenu()
+	{
+		guard let helpMenu = NSApp?.mainMenu?.items.first(where: { $0.title == "Help" })?.submenu else { return }
+		if let helpItem = helpMenu.items.first(where: { $0.action == #selector(NSApplication.showHelp(_:)) }) {
+			helpItem.title = "NeoNoto Help"
+			helpItem.action = #selector(showNeoNotoHelp(_:))
+			helpItem.target = self
+		}
+		if !helpMenu.items.contains(where: { $0.action == #selector(showKeyboardShortcuts(_:)) }) {
+			helpMenu.addItem(.separator())
+			let shortcuts = NSMenuItem(title: "Keyboard Shortcuts…", action: #selector(showKeyboardShortcuts(_:)), keyEquivalent: "")
+			shortcuts.target = self
+			helpMenu.addItem(shortcuts)
+
+			let palette = NSMenuItem(title: "Command Palette…", action: #selector(WorkspaceWindowController.showCommandPalette(_:)), keyEquivalent: "")
+			helpMenu.addItem(palette)
+
+			helpMenu.addItem(.separator())
+			let repo = NSMenuItem(title: "GitHub Repository", action: #selector(openGitHubRepository(_:)), keyEquivalent: "")
+			repo.target = self
+			helpMenu.addItem(repo)
+
+			let ack = NSMenuItem(title: "Acknowledgements…", action: #selector(openAcknowledgements(_:)), keyEquivalent: "")
+			ack.target = self
+			helpMenu.addItem(ack)
+		}
+	}
 }
 
 extension AppDelegate
 {
+	@IBAction func showNeoNotoHelp(_ sender: Any?)
+	{
+		helpWindowController.showHelpWindow()
+	}
+
 	@IBAction func showPreferences(_ sender: AnyObject)
 	{
 		preferencesController.showPreferencesWindow()
+	}
+
+	@IBAction func showKeyboardShortcuts(_ sender: Any?)
+	{
+		preferencesController.showShortcutsPage()
+	}
+
+	@IBAction func openGitHubRepository(_ sender: Any?)
+	{
+		guard let url = AboutSettingsController.repositoryURL else { return }
+		NSWorkspace.shared.open(url)
+	}
+
+	@IBAction func openAcknowledgements(_ sender: Any?)
+	{
+		guard let url = Bundle.main.url(forResource: "acknowledgements", withExtension: "html") else { return }
+		NSWorkspace.shared.open(url)
 	}
 
 	@IBAction func setInfoBarMode(_ sender: AnyObject)

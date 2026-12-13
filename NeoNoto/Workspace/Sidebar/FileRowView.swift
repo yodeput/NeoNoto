@@ -82,12 +82,20 @@ final class FileRowView: NSTableCellView
 		super.otherMouseUp(with: event)
 	}
 
+	private var shouldAnimateHover: Bool
+	{
+		window != nil
+			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+	}
+
 	func setHovered(_ hovered: Bool)
 	{
 		guard isHovered != hovered else { return }
 		isHovered = hovered
-		updateTrailingAccessoryVisibility()
-		updateHoverBackground()
+		let animated = shouldAnimateHover
+		updateTrailingAccessoryVisibility(animated: animated)
+		updateHoverBackground(animated: animated)
 	}
 
 	private func syncHoverWithCurrentPointer()
@@ -100,20 +108,64 @@ final class FileRowView: NSTableCellView
 		setHovered(bounds.contains(location))
 	}
 
-	private func updateHoverBackground()
+	private func updateHoverBackground(animated: Bool = false)
 	{
-		effectiveAppearance.performAsCurrentDrawingAppearance {
-			let showHover = isHovered && backgroundStyle != .emphasized
-			layer?.backgroundColor = showHover
-				? NSColor.labelColor.withAlphaComponent(0.05).cgColor
-				: NSColor.clear.cgColor
+		let targetColor: CGColor = {
+			var resolved = NSColor.clear.cgColor
+			effectiveAppearance.performAsCurrentDrawingAppearance {
+				let showHover = isHovered && backgroundStyle != .emphasized
+				resolved = showHover
+					? NSColor.labelColor.withAlphaComponent(0.06).cgColor
+					: NSColor.clear.cgColor
+			}
+			return resolved
+		}()
+		if animated, let layer {
+			let anim = CABasicAnimation(keyPath: "backgroundColor")
+			anim.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+			anim.toValue = targetColor
+			anim.duration = 0.12
+			anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+			layer.add(anim, forKey: "hoverBackground")
 		}
+		layer?.backgroundColor = targetColor
 	}
 
-	private func updateTrailingAccessoryVisibility()
+	private func updateTrailingAccessoryVisibility(animated: Bool = false)
 	{
-		closeButton?.isHidden = !isHovered
-		dirtyIndicator?.isHidden = isHovered || !hasUnsavedIndicator
+		let showClose = isHovered
+		let showDirty = !isHovered && hasUnsavedIndicator
+		if animated {
+			if showClose {
+				if closeButton?.isHidden == true {
+					closeButton?.alphaValue = 0
+					closeButton?.isHidden = false
+				}
+			}
+			if showDirty {
+				if dirtyIndicator?.isHidden == true {
+					dirtyIndicator?.alphaValue = 0
+					dirtyIndicator?.isHidden = false
+				}
+			}
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.12
+				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+				closeButton?.animator().alphaValue = showClose ? 1 : 0
+				dirtyIndicator?.animator().alphaValue = showDirty ? 1 : 0
+			}, completionHandler: { [weak self] in
+				DispatchQueue.main.async {
+					guard let self else { return }
+					self.closeButton?.isHidden = !self.isHovered
+					self.dirtyIndicator?.isHidden = self.isHovered || !self.hasUnsavedIndicator
+				}
+			})
+		} else {
+			closeButton?.alphaValue = showClose ? 1 : 0
+			closeButton?.isHidden = !showClose
+			dirtyIndicator?.alphaValue = showDirty ? 1 : 0
+			dirtyIndicator?.isHidden = !showDirty
+		}
 	}
 
 	private func updateFileIcon()

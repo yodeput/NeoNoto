@@ -36,6 +36,9 @@ class EditorViewController: NSViewController
 	private(set) var minimapView: EditorMinimapView?
 	private(set) var minimapCalloutView: MinimapCalloutView?
 	private var scrollViewTrailingConstraint: NSLayoutConstraint?
+	private var minimapTrailingConstraint: NSLayoutConstraint?
+	private var isAnimatingMinimap = false
+	private var minimapAnimationGeneration = 0
 
 	var isMinimapVisible: Bool
 	{
@@ -53,7 +56,9 @@ class EditorViewController: NSViewController
 	override func viewDidLayout()
 	{
 		super.viewDidLayout()
-		updateMinimapLayout()
+		if !isAnimatingMinimap {
+			updateMinimapLayout()
+		}
 		updateScrollViewInsets()
 		updateHUDResponsiveLayout()
 		updateHUDCaretProximity()
@@ -63,6 +68,17 @@ class EditorViewController: NSViewController
 	private var savedScrollOrigin: NSPoint?
 	private var savedSelection: [NSValue]?
 	private var scrollBoundsObserver: NSObjectProtocol?
+	private var scrollerStyleObserver: NSObjectProtocol?
+	private var undoObservers: [NSObjectProtocol] = []
+	private var pendingUndoActionName: String = ""
+	private var pendingRedoActionName: String = ""
+	private var actionToastView: EditorActionToastView?
+	private var actionToastBottomConstraint: NSLayoutConstraint?
+	private var toastDismissWorkItem: DispatchWorkItem?
+	private var toastGeneration = 0
+	private var lastToastCoalesceKey: String?
+	private var lastToastRepeatCount = 0
+	private var lastToastTimestamp: CFAbsoluteTime = 0
 	private var editorPane: NSView { view }
 
 	@IBOutlet var textView: EditorView!
@@ -124,6 +140,14 @@ class EditorViewController: NSViewController
 			guard let self, let bar = self.infoBarController as? InteractiveInfoBar else { return }
 			bar.setLanguage(self.textView.effectiveLanguage.rawValue)
 		}
+		textView.onClipboardAction = { [weak self] kind, text in
+			switch kind {
+			case .copy: self?.showActionFeedback(.copy(text: text))
+			case .cut: self?.showActionFeedback(.cut(text: text))
+			case .paste: self?.showActionFeedback(.paste(text: text))
+			}
+		}
+		setupUndoFeedbackObservers(for: document)
 		if let menu = NSApp.mainMenu?.items.first(where: { $0.title == "View" })?.submenu,
 			!menu.items.contains(where: { $0.action == #selector(EditorView.chooseSyntaxLanguage(_:)) }) {
 			menu.addItem(.separator())
@@ -163,7 +187,18 @@ class EditorViewController: NSViewController
 		self.setupMinimap()
 		self.setupInfoBar()
 
-		if let clipView = textView.enclosingScrollView?.contentView {
+		if let scrollView = textView.enclosingScrollView {
+			scrollView.scrollerStyle = .overlay
+			scrollView.autohidesScrollers = true
+			scrollerStyleObserver = NotificationCenter.default.addObserver(
+				forName: NSScroller.preferredScrollerStyleDidChangeNotification,
+				object: nil,
+				queue: .main
+			) { [weak scrollView] _ in
+				scrollView?.scrollerStyle = .overlay
+				scrollView?.autohidesScrollers = true
+			}
+			let clipView = scrollView.contentView
 			clipView.postsBoundsChangedNotifications = true
 			scrollBoundsObserver = NotificationCenter.default.addObserver(
 				forName: NSView.boundsDidChangeNotification,
@@ -194,9 +229,14 @@ class EditorViewController: NSViewController
 
 	deinit
 	{
+		toastDismissWorkItem?.cancel()
 		if let observer = scrollBoundsObserver {
 			NotificationCenter.default.removeObserver(observer)
 		}
+		if let observer = scrollerStyleObserver {
+			NotificationCenter.default.removeObserver(observer)
+		}
+		undoObservers.forEach(NotificationCenter.default.removeObserver)
 
 		for observedPreference in observedPreferences
 		{
@@ -389,6 +429,7 @@ class EditorViewController: NSViewController
 		updateHUDCursorAndSelection()
 		updateHUDResponsiveLayout()
 		updateHUDCaretProximity()
+		actionToastBottomConstraint?.constant = -actionToastBaseBottomOffset
 
 		infoBarController?.setEncoding(document?.encoding.description ?? "<error>")
 	}
@@ -479,6 +520,8 @@ class EditorViewController: NSViewController
 	private func updateEditorInsets()
 	{
 		textView.textContainerInset = NSSize(width: CGFloat(Preferences.instance.editorMargin), height: 10.0)
+		textView.lineNumbersView?.invalidateRequiredThickness()
+		textView.lineNumbersView?.needsDisplay = true
 		updateScrollViewInsets()
 	}
 
@@ -495,6 +538,9 @@ class EditorViewController: NSViewController
 			constraint.isActive = false
 		}
 
+		view.wantsLayer = true
+		view.clipsToBounds = true
+
 		let trailing = view.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: 0)
 		trailing.isActive = true
 		scrollViewTrailingConstraint = trailing
@@ -502,9 +548,11 @@ class EditorViewController: NSViewController
 		let minimap = EditorMinimapView()
 		minimap.translatesAutoresizingMaskIntoConstraints = false
 		view.addSubview(minimap, positioned: .above, relativeTo: scrollView)
+		let minimapTrailing = minimap.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0)
+		minimapTrailingConstraint = minimapTrailing
 		NSLayoutConstraint.activate([
 			minimap.topAnchor.constraint(equalTo: view.topAnchor),
-			minimap.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			minimapTrailing,
 			minimap.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
 			minimap.widthAnchor.constraint(equalToConstant: EditorMinimapView.preferredWidth)
 		])
@@ -534,43 +582,80 @@ class EditorViewController: NSViewController
 	{
 		guard let minimap = minimapView else { return }
 		let shouldShow = shouldShowMinimapForCurrentWidth
-		let targetConstant: CGFloat = shouldShow ? EditorMinimapView.preferredWidth : 0.0
+		let targetScrollConstant: CGFloat = shouldShow ? EditorMinimapView.preferredWidth : 0.0
+		let targetMinimapConstant: CGFloat = shouldShow ? 0.0 : EditorMinimapView.preferredWidth
 		let shouldAnimate = animated
 			&& view.window != nil
 			&& view.window?.inLiveResize == false
 			&& !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 			&& ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
 
+		minimapAnimationGeneration += 1
+		let generation = minimapAnimationGeneration
+
 		if shouldAnimate {
+			isAnimatingMinimap = true
 			if shouldShow {
-				minimap.alphaValue = 0
+				let wasHidden = minimap.isHidden
 				minimap.isHidden = false
-				if !minimap.hasSnapshot { textView.refreshSyntaxHighlighting() }
+				if wasHidden {
+					minimapTrailingConstraint?.constant = EditorMinimapView.preferredWidth
+					minimap.alphaValue = 0
+					view.layoutSubtreeIfNeeded()
+				}
+				if !minimap.hasSnapshot { textView.refreshMinimapSnapshot() }
 			} else {
 				minimapCalloutView?.isHidden = true
-			}
-			NSAnimationContext.runAnimationGroup({ context in
-				context.duration = 0.18
-				context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-				context.allowsImplicitAnimation = true
-				if let trailing = scrollViewTrailingConstraint, abs(trailing.constant - targetConstant) > 0.5 {
-					trailing.animator().constant = targetConstant
+				if minimap.isHidden {
+					isAnimatingMinimap = false
+					minimapTrailingConstraint?.constant = targetMinimapConstant
+					scrollViewTrailingConstraint?.constant = targetScrollConstant
+					syncWrappedTextContainerWidth()
+					return
 				}
+				// Expand the scroll view once underneath the minimap before sliding out so there is no gap or per-frame reflow.
+				if let trailing = scrollViewTrailingConstraint, abs(trailing.constant - targetScrollConstant) > 0.5 {
+					trailing.constant = targetScrollConstant
+					view.layoutSubtreeIfNeeded()
+					syncWrappedTextContainerWidth()
+				}
+			}
+
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = shouldShow ? 0.22 : 0.20
+				context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+				context.allowsImplicitAnimation = true
+				minimapTrailingConstraint?.animator().constant = targetMinimapConstant
 				minimap.animator().alphaValue = shouldShow ? 1 : 0
-				view.layoutSubtreeIfNeeded()
 			}, completionHandler: { [weak self, weak minimap] in
 				Task { @MainActor in
-					guard let self, let minimap else { return }
-					if !self.shouldShowMinimapForCurrentWidth {
+					guard let self, let minimap, self.minimapAnimationGeneration == generation else { return }
+					self.isAnimatingMinimap = false
+					if self.shouldShowMinimapForCurrentWidth {
+						minimap.alphaValue = 1
+						self.minimapTrailingConstraint?.constant = 0
+						if let trailing = self.scrollViewTrailingConstraint, abs(trailing.constant - EditorMinimapView.preferredWidth) > 0.5 {
+							trailing.constant = EditorMinimapView.preferredWidth
+							self.view.layoutSubtreeIfNeeded()
+						}
+						self.syncWrappedTextContainerWidth()
+					} else {
 						minimap.isHidden = true
 						minimap.alphaValue = 1
+						self.minimapTrailingConstraint?.constant = EditorMinimapView.preferredWidth
 						minimap.releaseMemoryForHiddenState()
+						if let trailing = self.scrollViewTrailingConstraint, abs(trailing.constant) > 0.5 {
+							trailing.constant = 0
+							self.view.layoutSubtreeIfNeeded()
+						}
+						self.syncWrappedTextContainerWidth()
 					}
-					self.syncWrappedTextContainerWidth()
 				}
 			})
 		} else {
+			isAnimatingMinimap = false
 			minimap.alphaValue = 1
+			minimapTrailingConstraint?.constant = targetMinimapConstant
 			if minimap.isHidden != !shouldShow
 			{
 				minimap.isHidden = !shouldShow
@@ -578,18 +663,17 @@ class EditorViewController: NSViewController
 					minimapCalloutView?.isHidden = true
 					minimap.releaseMemoryForHiddenState()
 				} else if !minimap.hasSnapshot {
-					textView.refreshSyntaxHighlighting()
+					textView.refreshMinimapSnapshot()
 				}
 			}
 
-			if let trailing = scrollViewTrailingConstraint, abs(trailing.constant - targetConstant) > 0.5
+			if let trailing = scrollViewTrailingConstraint, abs(trailing.constant - targetScrollConstant) > 0.5
 			{
-				trailing.constant = targetConstant
+				trailing.constant = targetScrollConstant
 				view.layoutSubtreeIfNeeded()
 			}
+			syncWrappedTextContainerWidth()
 		}
-
-		syncWrappedTextContainerWidth()
 
 		if let callout = minimapCalloutView, callout.superview === view, view.subviews.last !== callout
 		{
@@ -634,6 +718,8 @@ class EditorViewController: NSViewController
 		minimapView?.topOverlayInset = effectiveTopOverlay
 		if let textView = textView, let scrollView = textView.enclosingScrollView
 		{
+			if scrollView.scrollerStyle != .overlay { scrollView.scrollerStyle = .overlay }
+			if !scrollView.autohidesScrollers { scrollView.autohidesScrollers = true }
 			if !scrollView.automaticallyAdjustsContentInsets { scrollView.automaticallyAdjustsContentInsets = true }
 			let bottomSafeInset: CGFloat = (infoBarController is HUDInfoBarController) ? hudBottomClearance : 0.0
 			// Account only for the glass header beyond the window's native titlebar safe area.
@@ -1054,5 +1140,337 @@ extension EditorViewController: NSMenuItemValidation
 		if item.action == #selector(toggleShowInvisibles(_:)) { item.title = textView.showsInvisibleCharacters ? "Hide Invisible Characters" : "Show Invisible Characters" }
 		if item.action == #selector(toggleMinimap(_:)) { item.title = Preferences.instance.showsMinimap ? "Hide Minimap" : "Show Minimap" }
 		return true
+	}
+}
+
+// MARK: - Editor Action Feedback Toast
+
+enum EditorActionFeedback
+{
+	case saved
+	case saveFailed
+	case undo(actionName: String)
+	case redo(actionName: String)
+	case copy(text: String)
+	case cut(text: String)
+	case paste(text: String)
+
+	var symbolName: String {
+		switch self {
+		case .saved: return "checkmark.circle.fill"
+		case .saveFailed: return "exclamationmark.triangle.fill"
+		case .undo: return "arrow.uturn.backward"
+		case .redo: return "arrow.uturn.forward"
+		case .copy: return "doc.on.doc"
+		case .cut: return "scissors"
+		case .paste: return "doc.on.clipboard"
+		}
+	}
+
+	var symbolTint: NSColor {
+		switch self {
+		case .saved: return .systemGreen
+		case .saveFailed: return .systemRed
+		default: return .secondaryLabelColor
+		}
+	}
+
+	var duration: TimeInterval {
+		switch self {
+		case .saved: return 1.4
+		case .saveFailed: return 2.2
+		case .undo, .redo: return 1.2
+		case .copy, .cut, .paste: return 1.1
+		}
+	}
+
+	var coalesceKey: String? {
+		switch self {
+		case .undo(let name): return "undo:\(name)"
+		case .redo(let name): return "redo:\(name)"
+		default: return nil
+		}
+	}
+
+	func message(repeatCount: Int) -> String {
+		let suffix = repeatCount > 1 ? " ×\(repeatCount)" : ""
+		switch self {
+		case .saved:
+			return "Saved"
+		case .saveFailed:
+			return "Save Failed"
+		case .undo(let name):
+			let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+			return (trimmed.isEmpty ? "Undone" : "Undid \(trimmed)") + suffix
+		case .redo(let name):
+			let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+			return (trimmed.isEmpty ? "Redone" : "Redid \(trimmed)") + suffix
+		case .copy(let text):
+			return "Copied \(Self.describeClipboardText(text))"
+		case .cut(let text):
+			return "Cut \(Self.describeClipboardText(text))"
+		case .paste(let text):
+			return "Pasted \(Self.describeClipboardText(text))"
+		}
+	}
+
+	private static func describeClipboardText(_ text: String) -> String {
+		if text.contains("\n") || text.contains("\r") {
+			var normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+			if normalized.hasSuffix("\n") { normalized.removeLast() }
+			let lines = max(1, normalized.components(separatedBy: "\n").count)
+			return lines == 1 ? "1 line" : "\(HUDInfoBarController.formattedCount(lines)) lines"
+		}
+		let chars = text.count
+		return chars == 1 ? "1 char" : "\(HUDInfoBarController.formattedCount(chars)) chars"
+	}
+}
+
+private final class EditorActionToastView: NSView
+{
+	private let iconView = NSImageView()
+	private let label = NSTextField(labelWithString: "")
+
+	override init(frame frameRect: NSRect)
+	{
+		super.init(frame: frameRect)
+		translatesAutoresizingMaskIntoConstraints = false
+		wantsLayer = true
+		configureContent()
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+	private func configureContent()
+	{
+		iconView.translatesAutoresizingMaskIntoConstraints = false
+		iconView.setContentHuggingPriority(.required, for: .horizontal)
+
+		label.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
+		label.textColor = .labelColor
+		label.lineBreakMode = .byTruncatingTail
+		label.usesSingleLineMode = true
+		label.translatesAutoresizingMaskIntoConstraints = false
+
+		let stack = NSStackView(views: [iconView, label])
+		stack.orientation = .horizontal
+		stack.alignment = .centerY
+		stack.spacing = 6
+		stack.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+		stack.translatesAutoresizingMaskIntoConstraints = false
+
+		if #available(macOS 26.0, *) {
+			let glass = NSGlassEffectView()
+			glass.style = .regular
+			glass.cornerRadius = 14
+			glass.translatesAutoresizingMaskIntoConstraints = false
+			glass.contentView = stack
+			addSubview(glass)
+			NSLayoutConstraint.activate([
+				glass.leadingAnchor.constraint(equalTo: leadingAnchor),
+				glass.trailingAnchor.constraint(equalTo: trailingAnchor),
+				glass.topAnchor.constraint(equalTo: topAnchor),
+				glass.bottomAnchor.constraint(equalTo: bottomAnchor),
+			])
+		} else {
+			let effect = NSVisualEffectView()
+			effect.material = .hudWindow
+			effect.blendingMode = .withinWindow
+			effect.state = .active
+			effect.wantsLayer = true
+			effect.layer?.cornerRadius = 14
+			effect.layer?.cornerCurve = .continuous
+			effect.layer?.borderWidth = 0.5
+			effect.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+			effect.translatesAutoresizingMaskIntoConstraints = false
+			effect.addSubview(stack)
+			addSubview(effect)
+			NSLayoutConstraint.activate([
+				effect.leadingAnchor.constraint(equalTo: leadingAnchor),
+				effect.trailingAnchor.constraint(equalTo: trailingAnchor),
+				effect.topAnchor.constraint(equalTo: topAnchor),
+				effect.bottomAnchor.constraint(equalTo: bottomAnchor),
+				stack.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
+				stack.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
+				stack.topAnchor.constraint(equalTo: effect.topAnchor),
+				stack.bottomAnchor.constraint(equalTo: effect.bottomAnchor),
+			])
+		}
+
+		NSLayoutConstraint.activate([
+			heightAnchor.constraint(equalToConstant: 28),
+			widthAnchor.constraint(lessThanOrEqualToConstant: 280),
+		])
+	}
+
+	func update(symbolName: String, tint: NSColor, text: String)
+	{
+		let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
+		iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+		iconView.contentTintColor = tint
+		label.stringValue = text
+	}
+}
+
+extension EditorViewController
+{
+	private var actionToastBaseBottomOffset: CGFloat {
+		switch Preferences.instance.infoBarMode {
+		case .hud: return 56.0
+		case .status: return 36.0
+		case .none: return 16.0
+		}
+	}
+
+	private func setupUndoFeedbackObservers(for document: Document)
+	{
+		undoObservers.forEach(NotificationCenter.default.removeObserver)
+		undoObservers.removeAll()
+		guard let undoManager = document.undoManager else { return }
+		let center = NotificationCenter.default
+		undoObservers.append(center.addObserver(forName: .NSUndoManagerWillUndoChange, object: undoManager, queue: .main) { [weak self, weak undoManager] _ in
+			self?.pendingUndoActionName = undoManager?.undoActionName ?? ""
+		})
+		undoObservers.append(center.addObserver(forName: .NSUndoManagerDidUndoChange, object: undoManager, queue: .main) { [weak self] _ in
+			guard let self else { return }
+			let name = self.pendingUndoActionName
+			self.pendingUndoActionName = ""
+			self.showActionFeedback(.undo(actionName: name))
+		})
+		undoObservers.append(center.addObserver(forName: .NSUndoManagerWillRedoChange, object: undoManager, queue: .main) { [weak self, weak undoManager] _ in
+			self?.pendingRedoActionName = undoManager?.redoActionName ?? ""
+		})
+		undoObservers.append(center.addObserver(forName: .NSUndoManagerDidRedoChange, object: undoManager, queue: .main) { [weak self] _ in
+			guard let self else { return }
+			let name = self.pendingRedoActionName
+			self.pendingRedoActionName = ""
+			self.showActionFeedback(.redo(actionName: name))
+		})
+	}
+
+	private func ensureActionToastView() -> EditorActionToastView
+	{
+		if let existing = actionToastView { return existing }
+		let toast = EditorActionToastView()
+		toast.isHidden = true
+		toast.alphaValue = 0
+		editorPane.addSubview(toast)
+		let bottom = toast.bottomAnchor.constraint(equalTo: editorPane.bottomAnchor, constant: -actionToastBaseBottomOffset)
+		actionToastBottomConstraint = bottom
+		NSLayoutConstraint.activate([
+			toast.centerXAnchor.constraint(equalTo: editorPane.centerXAnchor),
+			bottom,
+			toast.leadingAnchor.constraint(greaterThanOrEqualTo: editorPane.leadingAnchor, constant: 16),
+			toast.trailingAnchor.constraint(lessThanOrEqualTo: editorPane.trailingAnchor, constant: -16),
+		])
+		actionToastView = toast
+		return toast
+	}
+
+	func showActionFeedback(_ feedback: EditorActionFeedback)
+	{
+		guard Preferences.instance.showsActionFeedback else { return }
+		guard isViewLoaded else { return }
+
+		let now = CFAbsoluteTimeGetCurrent()
+		let toast = ensureActionToastView()
+		let isAlreadyVisible = !toast.isHidden && toast.alphaValue > 0.05
+		if let key = feedback.coalesceKey, key == lastToastCoalesceKey, (isAlreadyVisible || now - lastToastTimestamp < 1.5) {
+			lastToastRepeatCount += 1
+		} else {
+			lastToastCoalesceKey = feedback.coalesceKey
+			lastToastRepeatCount = 1
+		}
+		lastToastTimestamp = now
+
+		let message = feedback.message(repeatCount: lastToastRepeatCount)
+		toast.update(symbolName: feedback.symbolName, tint: feedback.symbolTint, text: message)
+		if toast.superview === editorPane, editorPane.subviews.last !== toast {
+			toast.removeFromSuperview()
+			editorPane.addSubview(toast)
+			if let bottom = actionToastBottomConstraint {
+				NSLayoutConstraint.activate([
+					toast.centerXAnchor.constraint(equalTo: editorPane.centerXAnchor),
+					bottom,
+					toast.leadingAnchor.constraint(greaterThanOrEqualTo: editorPane.leadingAnchor, constant: 16),
+					toast.trailingAnchor.constraint(lessThanOrEqualTo: editorPane.trailingAnchor, constant: -16),
+				])
+			}
+		}
+
+		toastGeneration += 1
+		let generation = toastGeneration
+		toastDismissWorkItem?.cancel()
+
+		let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+		let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+		let shouldAnimate = view.window != nil && !isTesting
+		let baseOffset = actionToastBaseBottomOffset
+
+		if !isAlreadyVisible {
+			toast.isHidden = false
+			if shouldAnimate {
+				toast.alphaValue = 0
+				actionToastBottomConstraint?.constant = -(baseOffset - (reduceMotion ? 0 : 6))
+				editorPane.layoutSubtreeIfNeeded()
+				NSAnimationContext.runAnimationGroup { context in
+					context.duration = 0.14
+					context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+					context.allowsImplicitAnimation = true
+					toast.animator().alphaValue = 1
+					self.actionToastBottomConstraint?.animator().constant = -baseOffset
+				}
+			} else {
+				toast.alphaValue = 1
+				actionToastBottomConstraint?.constant = -baseOffset
+			}
+		} else {
+			toast.alphaValue = 1
+			actionToastBottomConstraint?.constant = -baseOffset
+		}
+
+		if !isTesting, let app = NSApp {
+			NSAccessibility.post(
+				element: app,
+				notification: .announcementRequested,
+				userInfo: [
+					.announcement: message,
+					.priority: NSAccessibilityPriorityLevel.low.rawValue
+				]
+			)
+		}
+
+		let dismissWork = DispatchWorkItem { [weak self, weak toast] in
+			guard let self, let toast, self.toastGeneration == generation else { return }
+			let shouldFade = self.view.window != nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+			if shouldFade {
+				let slideOffset = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? baseOffset : max(0, baseOffset - 4)
+				NSAnimationContext.runAnimationGroup({
+					context in
+					context.duration = 0.22
+					context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+					context.allowsImplicitAnimation = true
+					toast.animator().alphaValue = 0
+					self.actionToastBottomConstraint?.animator().constant = -slideOffset
+				}, completionHandler: {
+					DispatchQueue.main.async {
+						guard self.toastGeneration == generation else { return }
+						toast.isHidden = true
+						self.actionToastBottomConstraint?.constant = -self.actionToastBaseBottomOffset
+						self.lastToastCoalesceKey = nil
+						self.lastToastRepeatCount = 0
+					}
+				})
+			} else {
+				toast.alphaValue = 0
+				toast.isHidden = true
+				self.lastToastCoalesceKey = nil
+				self.lastToastRepeatCount = 0
+			}
+		}
+		toastDismissWorkItem = dismissWork
+		DispatchQueue.main.asyncAfter(deadline: .now() + feedback.duration, execute: dismissWork)
 	}
 }

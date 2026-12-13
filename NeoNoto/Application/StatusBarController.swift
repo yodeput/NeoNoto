@@ -84,6 +84,18 @@ final class StatusBarController: NSObject, NSMenuDelegate
 		menu.addItem(.separator())
 		add("Show NeoNoto", action: #selector(showWorkspace(_:)), to: menu)
 		add("Settings…", action: #selector(showSettings(_:)), key: ",", to: menu)
+
+		let helpMenu = NSMenu(title: "Help")
+		add("Keyboard Shortcuts…", action: #selector(showShortcuts(_:)), to: helpMenu)
+		add("NeoNoto Help", action: #selector(showHelp(_:)), to: helpMenu)
+		helpMenu.addItem(.separator())
+		add("GitHub Repository", action: #selector(openRepository(_:)), to: helpMenu)
+		add("Acknowledgements…", action: #selector(openAcknowledgements(_:)), to: helpMenu)
+		add("About NeoNoto", action: #selector(showAbout(_:)), to: helpMenu)
+		let helpItem = NSMenuItem(title: "Help", action: nil, keyEquivalent: "")
+		helpItem.submenu = helpMenu
+		menu.addItem(helpItem)
+
 		menu.addItem(.separator())
 		add("Quit NeoNoto", action: #selector(quit(_:)), key: "q", to: menu)
 	}
@@ -140,6 +152,34 @@ final class StatusBarController: NSObject, NSMenuDelegate
 	{
 		NSApp.activate(ignoringOtherApps: true)
 		NSApp.sendAction(#selector(AppDelegate.showPreferences(_:)), to: NSApp.delegate, from: sender)
+	}
+
+	@objc private func showShortcuts(_ sender: Any?)
+	{
+		NSApp.activate(ignoringOtherApps: true)
+		NSApp.sendAction(#selector(AppDelegate.showKeyboardShortcuts(_:)), to: NSApp.delegate, from: sender)
+	}
+
+	@objc private func showHelp(_ sender: Any?)
+	{
+		NSApp.activate(ignoringOtherApps: true)
+		NSApp.sendAction(#selector(AppDelegate.showNeoNotoHelp(_:)), to: NSApp.delegate, from: sender)
+	}
+
+	@objc private func openRepository(_ sender: Any?)
+	{
+		NSApp.sendAction(#selector(AppDelegate.openGitHubRepository(_:)), to: NSApp.delegate, from: sender)
+	}
+
+	@objc private func openAcknowledgements(_ sender: Any?)
+	{
+		NSApp.sendAction(#selector(AppDelegate.openAcknowledgements(_:)), to: NSApp.delegate, from: sender)
+	}
+
+	@objc private func showAbout(_ sender: Any?)
+	{
+		NSApp.activate(ignoringOtherApps: true)
+		NSApp.sendAction(#selector(AppDelegate.showAboutWindow(_:)), to: NSApp.delegate, from: sender)
 	}
 
 	@objc private func quit(_ sender: Any?) { NSApp.terminate(sender) }

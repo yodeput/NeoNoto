@@ -1124,9 +1124,7 @@ final class WorkspaceLayoutTests: XCTestCase
 		let history = (0..<100).map { URL(fileURLWithPath: "/tmp/NeoNoto-item\($0).swift") }
 		sidebar.recentURLs = { history }
 		var newCount = 0
-		var settingsCount = 0
 		sidebar.newDocument = { newCount += 1 }
-		sidebar.showSettings = { settingsCount += 1 }
 		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
 		window.isReleasedWhenClosed = false
 		window.contentViewController = sidebar
@@ -1147,9 +1145,7 @@ final class WorkspaceLayoutTests: XCTestCase
 		XCTAssertEqual(sidebar.tableView.selectedRow, sidebar.row(for: history[0]))
 		XCTAssertTrue(window.firstResponder === sidebar.tableView)
 		sidebar.newDocumentButton.performClick(nil)
-		sidebar.settingsButton.performClick(nil)
 		XCTAssertEqual(newCount, 1)
-		XCTAssertEqual(settingsCount, 1)
 		let cell = try XCTUnwrap(sidebar.tableView(sidebar.tableView, viewFor: sidebar.tableView.tableColumns.first, row: try XCTUnwrap(sidebar.row(for: history[0]))) as? NSTableCellView)
 		XCTAssertNotNil(cell.imageView?.image)
 		XCTAssertNil(cell.imageView?.contentTintColor, "File artwork must preserve its own colors.")
