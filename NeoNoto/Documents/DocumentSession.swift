@@ -95,10 +95,34 @@ final class DocumentSession: NSObject
 		guard recoveryStore == nil else { return }
 		let records = try store.load()
 		recoveryStore = store
-		recoveredDocuments = (Preferences.instance.restoresDrafts ? records : []).filter { record in
+
+		// Deduplicate file-backed recovery records by standardized fileURL (keep newest updatedAt)
+		// and purge stale duplicate records from disk.
+		var newestByURL: [URL: DraftRecord] = [:]
+		var staleDuplicateIDs: [UUID] = []
+		for record in records {
+			guard let url = record.fileURL?.standardizedFileURL else { continue }
+			if let existing = newestByURL[url] {
+				if record.updatedAt > existing.updatedAt {
+					staleDuplicateIDs.append(existing.id)
+					newestByURL[url] = record
+				} else {
+					staleDuplicateIDs.append(record.id)
+				}
+			} else {
+				newestByURL[url] = record
+			}
+		}
+		if !staleDuplicateIDs.isEmpty {
+			try? store.write([], removing: staleDuplicateIDs)
+		}
+		let staleIDSet = Set(staleDuplicateIDs)
+		let dedupedRecords = records.filter { !staleIDSet.contains($0.id) }
+
+		recoveredDocuments = (Preferences.instance.restoresDrafts ? dedupedRecords : []).filter { record in
 			!documents.contains { $0.recoveryID == record.id || (record.fileURL != nil && $0.fileURL?.standardizedFileURL == record.fileURL?.standardizedFileURL) }
 		}.map { Document.recover($0, in: self) }
-		for record in records {
+		for record in dedupedRecords {
 			let number = record.placeholderTitle == "Untitled" ? 1 : Int(record.placeholderTitle.replacingOccurrences(of: "Untitled ", with: "")) ?? 0
 			nextDraftNumber = max(nextDraftNumber, number + 1)
 		}
@@ -199,6 +223,11 @@ final class DocumentSession: NSObject
 				if entry.path == state.activeFilePath { activeTarget = existing }
 				continue
 			}
+			if let recovered = recoveredDocuments.first(where: { $0.fileURL?.standardizedFileURL == url }) {
+				registerBackgroundDocument(recovered)
+				if entry.path == state.activeFilePath { activeTarget = recovered }
+				continue
+			}
 			let opened: Document?
 			if let openDocument {
 				opened = openDocument(url)
@@ -293,7 +322,13 @@ final class DocumentSession: NSObject
 	{
 		guard !document.isSessionClosed else { return }
 		document.documentSession = self
-		recoveredDocuments.removeAll { $0.recoveryID == document.recoveryID }
+		let stdURL = document.fileURL?.standardizedFileURL
+		recoveredDocuments.removeAll {
+			$0.recoveryID == document.recoveryID || (stdURL != nil && $0.fileURL?.standardizedFileURL == stdURL)
+		}
+		if let stdURL, documents.contains(where: { $0 !== document && $0.fileURL?.standardizedFileURL == stdURL }) {
+			return
+		}
 		if !documents.contains(where: { $0 === document }) {
 			if document.fileURL != nil { documents.insert(document, at: 0) }
 			else { documents.append(document) }
@@ -307,7 +342,22 @@ final class DocumentSession: NSObject
 	{
 		guard !document.isSessionClosed else { return }
 		document.documentSession = self
-		recoveredDocuments.removeAll { $0.recoveryID == document.recoveryID }
+		let stdURL = document.fileURL?.standardizedFileURL
+		recoveredDocuments.removeAll {
+			$0.recoveryID == document.recoveryID || (stdURL != nil && $0.fileURL?.standardizedFileURL == stdURL)
+		}
+		if let stdURL, let existing = documents.first(where: { $0 !== document && $0.fileURL?.standardizedFileURL == stdURL }) {
+			if activeDocument !== existing {
+				activeDocument?.editorController?.preserveViewState()
+				activeDocument = existing
+				existing.addWindowController(windowController)
+				windowController.showEditor(existing.prepareEditor())
+			}
+			windowController.filesSidebarController.refresh()
+			scheduleRecovery()
+			if show { showWindow() }
+			return
+		}
 		if !documents.contains(where: { $0 === document }) {
 			if document.fileURL != nil { documents.insert(document, at: 0) }
 			else { documents.append(document) }

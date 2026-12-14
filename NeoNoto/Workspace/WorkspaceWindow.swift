@@ -59,6 +59,10 @@ final class WorkspaceWindow: NSWindow
 		if item.action == #selector(toggleLineNumbers(_:)) { item.title = textView?.lineNumbersVisible == true ? "Hide Line Numbers" : "Show Line Numbers" }
 		if item.action == #selector(toggleShowInvisibles(_:)) { item.title = textView?.showsInvisibleCharacters == true ? "Hide Invisible Characters" : "Show Invisible Characters" }
 		if item.action == #selector(toggleMinimap(_:)) { item.title = Preferences.instance.showsMinimap ? "Hide Minimap" : "Show Minimap" }
+		if [#selector(toggleMarkdownPreview(_:)), #selector(toggleMarkdownToolbar(_:)), #selector(setMarkdownEditorMode(_:)), #selector(setMarkdownSplitMode(_:)), #selector(setMarkdownPreviewOnlyMode(_:)), #selector(exportMarkdownAsHTML(_:)), #selector(exportMarkdownAsPDF(_:))].contains(where: { $0 == item.action }) {
+			guard let editor = editorController else { return false }
+			return editor.validateMenuItem(item)
+		}
 		if [#selector(toggleLineNumbers(_:)), #selector(toggleShowInvisibles(_:)), #selector(toggleMinimap(_:)), #selector(jumpToALine(_:)), #selector(copyDocumentStatToPasteboard(_:))].contains(where: { $0 == item.action }) { return editorController != nil }
 		return super.validateMenuItem(item)
 	}
@@ -75,6 +79,13 @@ final class WorkspaceWindow: NSWindow
 	@IBAction func toggleMinimap(_ sender: Any?) { editorController?.toggleMinimap(sender) }
 	@IBAction func jumpToALine(_ sender: Any?) { editorController?.jumpToALine(sender) }
 	@IBAction func copyDocumentStatToPasteboard(_ sender: Any?) { editorController?.copyDocumentStatToPasteboard(sender) }
+	@IBAction func toggleMarkdownPreview(_ sender: Any?) { editorController?.toggleMarkdownPreview(sender) }
+	@IBAction func toggleMarkdownToolbar(_ sender: Any?) { editorController?.toggleMarkdownToolbar(sender) }
+	@IBAction func setMarkdownEditorMode(_ sender: Any?) { editorController?.setMarkdownEditorMode(sender) }
+	@IBAction func setMarkdownSplitMode(_ sender: Any?) { editorController?.setMarkdownSplitMode(sender) }
+	@IBAction func setMarkdownPreviewOnlyMode(_ sender: Any?) { editorController?.setMarkdownPreviewOnlyMode(sender) }
+	@IBAction func exportMarkdownAsHTML(_ sender: Any?) { editorController?.exportMarkdownAsHTML(sender) }
+	@IBAction func exportMarkdownAsPDF(_ sender: Any?) { editorController?.exportMarkdownAsPDF(sender) }
 	func encodingDidChange(document: Document, newEncoding: String.Encoding) { editorController?.encodingDidChange(document: document, newEncoding: newEncoding) }
 }
 

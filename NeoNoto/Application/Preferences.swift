@@ -56,7 +56,7 @@ import Cocoa
 
 	private static let expandedPreferenceKeys = [
 		"showsEditorAtLogin", "restoresDrafts", "remembersWindowFrame", "wrapsLines", "editorLineSpacing", "editorMargin",
-		"highlightsCurrentLine", "pageGuideColumn", "showsMinimap", "showsActionFeedback", "followsSystemAppearance", "lightThemeName", "darkThemeName",
+		"highlightsCurrentLine", "pageGuideColumn", "showsMinimap", "showsActionFeedback", "showsMarkdownToolbar", "followsSystemAppearance", "lightThemeName", "darkThemeName",
 		"hudAlignment"
 	]
 
@@ -391,6 +391,12 @@ import Cocoa
 	{
 		get { object(forKey: "showsActionFeedback") as? Bool ?? true }
 		set { set(newValue, forKey: "showsActionFeedback") }
+	}
+
+	@objc dynamic var showsMarkdownToolbar: Bool
+	{
+		get { object(forKey: "showsMarkdownToolbar") as? Bool ?? true }
+		set { set(newValue, forKey: "showsMarkdownToolbar") }
 	}
 
 	@objc dynamic var followsSystemAppearance: Bool

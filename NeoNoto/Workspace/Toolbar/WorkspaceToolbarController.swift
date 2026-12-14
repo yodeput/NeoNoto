@@ -270,6 +270,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	private weak var searchItem: NSToolbarItem?
 	private weak var overflowItem: NSMenuToolbarItem?
 	private weak var searchedDocument: Document?
+	private var displayModeObservation: NSKeyValueObservation?
 	let searchField = NSSearchField()
 	let searchPopover = NSPopover()
 	private let searchMatchLabel = NSTextField(labelWithString: "")
@@ -404,6 +405,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	private func estimatedWidth(for identifier: NSToolbarItem.Identifier) -> CGFloat
 	{
 		switch identifier.rawValue {
+		case "Editor.MarkdownMode": return 104
 		case "Editor.Indentation": return 74
 		case "Editor.Search", "Window.EditorOverflow": return 40
 		default: return 40
@@ -413,6 +415,9 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	private func isCollapsibleEditorItem(_ item: NSToolbarItem) -> Bool
 	{
 		let raw = item.itemIdentifier.rawValue
+		if raw == "Editor.MarkdownMode" {
+			return session?.activeDocument?.editorController?.isMarkdownDocument == true
+		}
 		return raw.hasPrefix("Editor.") || item.itemIdentifier == .print
 	}
 
@@ -428,7 +433,8 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			case "Editor.GoToLine": return 3
 			case "Editor.Invisibles": return 4
 			case "Editor.Indentation": return 5
-			case "Editor.Search": return 6
+			case "Editor.MarkdownMode": return 6
+			case "Editor.Search": return 7
 			default: return 3
 			}
 		}
@@ -439,9 +445,26 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		let menu = NSMenu(title: "More Editor Tools")
 		menu.autoenablesItems = false
 		let hasDocument = session?.activeDocument != nil
+		let isMarkdown = session?.activeDocument?.editorController?.isMarkdownDocument == true
+		let currentMode = session?.activeDocument?.editorController?.markdownPreviewMode ?? .editor
 		for item in collapsedItems {
 			let raw = item.itemIdentifier.rawValue
-			if raw == "Editor.Indentation" {
+			if raw == "Editor.MarkdownMode" {
+				guard isMarkdown else { continue }
+				let modes: [(String, String, MarkdownPreviewMode, Selector)] = [
+					("Markdown: Editor", "doc.plaintext", .editor, #selector(setMarkdownEditorModeFromMenu(_:))),
+					("Markdown: Split View", "rectangle.split.2x1", .split, #selector(setMarkdownSplitModeFromMenu(_:))),
+					("Markdown: Preview", "doc.richtext", .preview, #selector(setMarkdownPreviewModeFromMenu(_:)))
+				]
+				for (title, symbol, mode, sel) in modes {
+					let m = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+					m.target = self
+					m.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+					m.state = currentMode == mode ? .on : .off
+					m.isEnabled = true
+					menu.addItem(m)
+				}
+			} else if raw == "Editor.Indentation" {
 				let decrease = NSMenuItem(title: "Decrease Indentation", action: #selector(decreaseIndentationFromMenu(_:)), keyEquivalent: "")
 				decrease.target = self
 				decrease.image = NSImage(systemSymbolName: "decrease.indent", accessibilityDescription: "Decrease Indentation")
@@ -575,11 +598,16 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	func makeToolbar() -> ManagedToolbar
 	{
 		// A new configuration adopts the revised default once; subsequent customization persists.
-		let toolbar = ManagedToolbar(identifier: "Window.NativeEditorToolbar.EditorTrailingControls.v10")
+		let toolbar = ManagedToolbar(identifier: "Window.NativeEditorToolbar.EditorTrailingControls.v11")
 		toolbar.delegate = self
 		toolbar.allowsUserCustomization = true
 		toolbar.autosavesConfiguration = true
 		toolbar.displayMode = .iconOnly
+		displayModeObservation = toolbar.observe(\.displayMode, options: [.new]) { [weak self] _, _ in
+			Task { @MainActor [weak self] in
+				self?.updateToolbarTooltips()
+			}
+		}
 		customizationObservation = toolbar.observe(\.customizationPaletteIsRunning, options: [.old, .new]) { [weak self] _, change in
 			guard change.oldValue == true, change.newValue == false else { return }
 			Task { @MainActor [weak self] in
@@ -590,6 +618,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		}
 		DispatchQueue.main.async { [weak self] in
 			self?.normalizeToolbarAlignmentSpacer()
+			self?.updateToolbarTooltips()
 			self?.updatePanelAlignment()
 		}
 		return toolbar
@@ -601,8 +630,30 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			collapseSearch()
 			searchedDocument = session?.activeDocument
 		}
+		let editorController = session?.activeDocument?.editorController
 		let hasDocument = session?.activeDocument != nil
+		let isMarkdown = editorController?.isMarkdownDocument == true
+		let markdownMode = editorController?.markdownPreviewMode ?? .editor
+		var markdownVisibilityChanged = false
 		for item in workspace.window?.toolbar?.items ?? [] where item.itemIdentifier.rawValue.hasPrefix("Editor.") {
+			if item.itemIdentifier.rawValue == "Editor.MarkdownMode" {
+				item.isEnabled = isMarkdown
+				if let seg = item.view as? NSSegmentedControl {
+					seg.isEnabled = isMarkdown
+					seg.selectedSegment = markdownMode.rawValue
+				}
+				item.view?.alphaValue = isMarkdown ? 1.0 : 0.32
+				if #available(macOS 15.0, *) {
+					if !isMarkdown && !item.isHidden {
+						item.isHidden = true
+						markdownVisibilityChanged = true
+					} else if isMarkdown && item.isHidden && !collapsedToolbarItemIDs.contains("Editor.MarkdownMode") {
+						item.isHidden = false
+						markdownVisibilityChanged = true
+					}
+				}
+				continue
+			}
 			item.isEnabled = hasDocument
 			if let group = item as? NSToolbarItemGroup {
 				for subitem in group.subitems { subitem.isEnabled = hasDocument }
@@ -610,11 +661,69 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			(item.view as? NSControl)?.isEnabled = hasDocument
 			item.view?.alphaValue = hasDocument ? 1.0 : 0.32
 		}
+		updateToolbarTooltips()
 		if let toolbar = workspace.window?.toolbar,
 		   let overflow = resolveOverflowItem(in: toolbar),
 		   !collapsedToolbarItemIDs.isEmpty {
 			let collapsed = toolbar.items.filter { collapsedToolbarItemIDs.contains($0.itemIdentifier.rawValue) }
 			rebuildOverflowMenu(for: overflow, collapsedItems: collapsed)
+		}
+		if markdownVisibilityChanged {
+			updatePanelAlignment()
+		}
+	}
+
+	private func updateToolbarTooltips()
+	{
+		guard let toolbar = workspace.window?.toolbar else { return }
+		let isIconOnly = toolbar.displayMode == .iconOnly
+		let leftCollapsed = workspace.splitViewController.splitViewItems.first?.isCollapsed == true
+		let rightCollapsed = workspace.findSidebarItem?.isCollapsed ?? true
+		let textView = session?.activeDocument?.editorController?.textView
+		let invisiblesOn = textView?.showsInvisibleCharacters == true
+		let lineNumbersOn = textView?.lineNumbersVisible == true
+		let minimapOn = Preferences.instance.showsMinimap
+
+		for item in toolbar.items {
+			switch item.itemIdentifier.rawValue {
+			case "Window.ToggleSidebar":
+				let tip = leftCollapsed ? "Show Left Sidebar (⌃⌘S)" : "Hide Left Sidebar (⌃⌘S)"
+				item.toolTip = isIconOnly ? tip : "Toggle Left Sidebar"
+			case "Window.ToggleFindSidebar":
+				let tip = rightCollapsed ? "Show Right Sidebar (⌥⌘I)" : "Hide Right Sidebar (⌥⌘I)"
+				item.toolTip = isIconOnly ? tip : "Toggle Right Sidebar"
+			case "Window.EditorOverflow":
+				item.toolTip = "More Editor Tools"
+			case "Editor.Search":
+				let tip = "Find in Document (⌘F)"
+				item.toolTip = tip
+				(item.view as? NSControl)?.toolTip = tip
+			case "Editor.Invisibles":
+				item.toolTip = invisiblesOn ? "Hide Invisible Characters (⇧⌘I)" : "Show Invisible Characters (⇧⌘I)"
+			case "Editor.GoToLine":
+				item.toolTip = "Go to Line… (⌘L)"
+			case "Editor.LineNumbers":
+				item.toolTip = lineNumbersOn ? "Hide Line Numbers (⌥⌘L)" : "Show Line Numbers (⌥⌘L)"
+			case "Editor.Minimap":
+				item.toolTip = minimapOn ? "Hide Minimap (⌃⇧⌘M)" : "Show Minimap (⌃⇧⌘M)"
+			case "Editor.MarkdownMode":
+				item.toolTip = "Markdown View Mode (⌃⌘P)"
+				if let seg = item.view as? NSSegmentedControl {
+					seg.setToolTip("Editor Only", forSegment: 0)
+					seg.setToolTip("Split View (⌃⌘P)", forSegment: 1)
+					seg.setToolTip("Preview Only", forSegment: 2)
+				}
+			case "Editor.Indentation":
+				item.toolTip = "Adjust Indentation"
+				if let seg = item.view as? NSSegmentedControl {
+					seg.setToolTip("Decrease Indentation (⌘[)", forSegment: 0)
+					seg.setToolTip("Increase Indentation (⌘])", forSegment: 1)
+				}
+			default:
+				if item.itemIdentifier == .print {
+					item.toolTip = "Print… (⌥⌘P)"
+				}
+			}
 		}
 	}
 
@@ -661,7 +770,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 
 	func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier]
 	{
-		return [.init("Window.ToggleSidebar"), .flexibleSpace, .init("Editor.Indentation"), .space,
+		return [.init("Window.ToggleSidebar"), .flexibleSpace, .init("Editor.MarkdownMode"), .init("Editor.Indentation"), .space,
 				.init("Editor.Invisibles"), .init("Editor.GoToLine"), .space, .init("Window.EditorOverflow"),
 				.init("Editor.Search"), .space, .init("Window.EditorTrailingSpace"), .init("Window.ToggleFindSidebar")]
 	}
@@ -705,7 +814,7 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		if identifier.rawValue == "Editor.Search" {
 			let item = NSToolbarItem(itemIdentifier: identifier)
 			item.label = "Search"
-			item.toolTip = "Find in Document"
+			item.toolTip = "Find in Document (⌘F)"
 			let searchImage = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Find in Document") ?? NSImage()
 			if #available(macOS 14.0, *) {
 				item.image = searchImage
@@ -734,9 +843,54 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			}
 			return item
 		}
+		if identifier.rawValue == "Editor.MarkdownMode" {
+			let item = NSToolbarItem(itemIdentifier: identifier)
+			item.label = "Markdown View"
+			item.toolTip = "Switch Markdown View Mode (⌃⌘P)"
+			let control = NSSegmentedControl()
+			control.segmentCount = 3
+			control.trackingMode = .selectOne
+			control.focusRingType = .none
+			control.refusesFirstResponder = true
+			control.setImage(NSImage(systemSymbolName: "doc.plaintext", accessibilityDescription: "Editor"), forSegment: 0)
+			control.setImage(NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: "Split View"), forSegment: 1)
+			control.setImage(NSImage(systemSymbolName: "doc.richtext", accessibilityDescription: "Preview"), forSegment: 2)
+			control.setToolTip("Editor Only", forSegment: 0)
+			control.setToolTip("Split View (Editor + Preview)", forSegment: 1)
+			control.setToolTip("Preview Only", forSegment: 2)
+			control.selectedSegment = session?.activeDocument?.editorController?.markdownPreviewMode.rawValue ?? 0
+			control.target = self
+			control.action = #selector(changeMarkdownMode(_:))
+			item.view = control
+			item.autovalidates = false
+			item.visibilityPriority = .standard
+			let menuRep = NSMenuItem(title: "Markdown View", action: nil, keyEquivalent: "")
+			let submenu = NSMenu(title: "Markdown View")
+			let m0 = NSMenuItem(title: "Editor", action: #selector(setMarkdownEditorModeFromMenu(_:)), keyEquivalent: "")
+			m0.target = self
+			let m1 = NSMenuItem(title: "Split View", action: #selector(setMarkdownSplitModeFromMenu(_:)), keyEquivalent: "")
+			m1.target = self
+			let m2 = NSMenuItem(title: "Preview", action: #selector(setMarkdownPreviewModeFromMenu(_:)), keyEquivalent: "")
+			m2.target = self
+			submenu.addItem(m0)
+			submenu.addItem(m1)
+			submenu.addItem(m2)
+			menuRep.submenu = submenu
+			item.menuFormRepresentation = menuRep
+			if flag {
+				let isMarkdown = session?.activeDocument?.editorController?.isMarkdownDocument == true
+				item.isEnabled = isMarkdown
+				control.isEnabled = isMarkdown
+				if #available(macOS 15.0, *) {
+					item.isHidden = !isMarkdown
+				}
+			}
+			return item
+		}
 		if identifier.rawValue == "Editor.Indentation" {
 			let item = NSToolbarItem(itemIdentifier: identifier)
 			item.label = "Indentation"
+			item.toolTip = "Adjust Indentation"
 			let control = NSSegmentedControl()
 			control.segmentCount = 2
 			control.trackingMode = .momentary
@@ -744,8 +898,8 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			control.refusesFirstResponder = true
 			control.setImage(NSImage(systemSymbolName: "decrease.indent", accessibilityDescription: "Decrease Indentation"), forSegment: 0)
 			control.setImage(NSImage(systemSymbolName: "increase.indent", accessibilityDescription: "Increase Indentation"), forSegment: 1)
-			control.setToolTip("Decrease Indentation", forSegment: 0)
-			control.setToolTip("Increase Indentation", forSegment: 1)
+			control.setToolTip("Decrease Indentation (⌘[)", forSegment: 0)
+			control.setToolTip("Increase Indentation (⌘])", forSegment: 1)
 			control.target = self
 			control.action = #selector(changeIndentation(_:))
 			item.view = control
@@ -768,22 +922,22 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 			}
 			return item
 		}
-		let commands: [String: (String, String, Selector)] = [
-			"Window.ToggleSidebar": ("sidebar.left", "Toggle Left Sidebar", #selector(toggleSidebar(_:))),
-			"Window.ToggleFindSidebar": ("sidebar.right", "Toggle Right Sidebar", #selector(toggleFindSidebar(_:))),
-			"Editor.Invisibles": ("eye", "Show Invisible Characters", #selector(toggleInvisibles(_:))),
-			"Editor.GoToLine": ("arrow.right.to.line", "Go to Line", #selector(goToLine(_:))),
-			"Editor.LineNumbers": ("list.number", "Line Numbers", #selector(toggleLineNumbers(_:))),
-			"Editor.Minimap": ("chart.bar.doc.horizontal", "Minimap", #selector(toggleMinimap(_:)))
+		let commands: [String: (symbol: String, label: String, toolTip: String, action: Selector)] = [
+			"Window.ToggleSidebar": ("sidebar.left", "Toggle Left Sidebar", "Toggle Left Sidebar (⌃⌘S)", #selector(toggleSidebar(_:))),
+			"Window.ToggleFindSidebar": ("sidebar.right", "Toggle Right Sidebar", "Toggle Right Sidebar (⌥⌘I)", #selector(toggleFindSidebar(_:))),
+			"Editor.Invisibles": ("eye", "Show Invisible Characters", "Show Invisible Characters (⇧⌘I)", #selector(toggleInvisibles(_:))),
+			"Editor.GoToLine": ("arrow.right.to.line", "Go to Line", "Go to Line… (⌘L)", #selector(goToLine(_:))),
+			"Editor.LineNumbers": ("list.number", "Line Numbers", "Toggle Line Numbers (⌥⌘L)", #selector(toggleLineNumbers(_:))),
+			"Editor.Minimap": ("chart.bar.doc.horizontal", "Minimap", "Toggle Minimap (⌃⇧⌘M)", #selector(toggleMinimap(_:)))
 		]
 		guard let command = commands[identifier.rawValue] else { return nil }
 		let item = NSToolbarItem(itemIdentifier: identifier)
-		item.label = command.1
-		item.toolTip = command.1
-		item.image = NSImage(systemSymbolName: command.0, accessibilityDescription: command.1)
-			?? NSImage(systemSymbolName: "sidebar.right", accessibilityDescription: command.1)
+		item.label = command.label
+		item.toolTip = command.toolTip
+		item.image = NSImage(systemSymbolName: command.symbol, accessibilityDescription: command.label)
+			?? NSImage(systemSymbolName: "sidebar.right", accessibilityDescription: command.label)
 		item.target = self
-		item.action = command.2
+		item.action = command.action
 		item.isBordered = true
 		item.autovalidates = false
 		item.visibilityPriority = identifier.rawValue.hasPrefix("Window.") ? .high : .low
@@ -793,13 +947,18 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		return item
 	}
 
-	@IBAction private func toggleSidebar(_ sender: Any?) { workspace.toggleSidebar(sender) }
+	@IBAction private func toggleSidebar(_ sender: Any?)
+	{
+		workspace.toggleSidebar(sender)
+		updateToolbarTooltips()
+	}
 	@IBAction private func toggleFindSidebar(_ sender: Any?)
 	{
 		workspace.toggleFindSidebar(sender)
 		if workspace.findSidebarItem.isCollapsed && searchField.stringValue.isEmpty {
 			session?.activeDocument?.editorController?.textView?.highlightedSearchRanges = []
 		}
+		updateToolbarTooltips()
 	}
 	@IBAction private func expandSearch(_ sender: Any?)
 	{
@@ -901,6 +1060,15 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 		workspace.window?.makeFirstResponder(session?.activeDocument?.editorController?.textView)
 		return true
 	}
+	@IBAction private func changeMarkdownMode(_ sender: Any?)
+	{
+		guard let control = sender as? NSSegmentedControl,
+		      let mode = MarkdownPreviewMode(rawValue: control.selectedSegment) else { return }
+		session?.activeDocument?.editorController?.setMarkdownPreviewMode(mode)
+	}
+	@objc private func setMarkdownEditorModeFromMenu(_ sender: Any?) { session?.activeDocument?.editorController?.setMarkdownPreviewMode(.editor) }
+	@objc private func setMarkdownSplitModeFromMenu(_ sender: Any?) { session?.activeDocument?.editorController?.setMarkdownPreviewMode(.split) }
+	@objc private func setMarkdownPreviewModeFromMenu(_ sender: Any?) { session?.activeDocument?.editorController?.setMarkdownPreviewMode(.preview) }
 	@IBAction private func changeIndentation(_ sender: Any?)
 	{
 		if let group = sender as? NSToolbarItemGroup {
@@ -913,10 +1081,22 @@ final class WorkspaceToolbarController: NSObject, NSToolbarDelegate, NSSearchFie
 	}
 	@IBAction private func decreaseIndentationFromMenu(_ sender: Any?) { session?.activeDocument?.decreaseIndentation(sender) }
 	@IBAction private func increaseIndentationFromMenu(_ sender: Any?) { session?.activeDocument?.increaseIndentation(sender) }
-	@IBAction private func toggleInvisibles(_ sender: Any?) { session?.activeDocument?.editorController?.toggleShowInvisibles(sender) }
+	@IBAction private func toggleInvisibles(_ sender: Any?)
+	{
+		session?.activeDocument?.editorController?.toggleShowInvisibles(sender)
+		updateToolbarTooltips()
+	}
 	@IBAction private func goToLine(_ sender: Any?) { session?.activeDocument?.editorController?.jumpToALine(sender) }
-	@IBAction private func toggleLineNumbers(_ sender: Any?) { session?.activeDocument?.editorController?.toggleLineNumbers(sender) }
-	@IBAction private func toggleMinimap(_ sender: Any?) { session?.activeDocument?.editorController?.toggleMinimap(sender) }
+	@IBAction private func toggleLineNumbers(_ sender: Any?)
+	{
+		session?.activeDocument?.editorController?.toggleLineNumbers(sender)
+		updateToolbarTooltips()
+	}
+	@IBAction private func toggleMinimap(_ sender: Any?)
+	{
+		session?.activeDocument?.editorController?.toggleMinimap(sender)
+		updateToolbarTooltips()
+	}
 }
 
 /// Search operates on immutable UTF-16 snapshots; replacements go through NSTextView's undo system.

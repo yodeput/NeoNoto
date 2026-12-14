@@ -691,6 +691,15 @@ struct KeyboardShortcutCategory: Identifiable
 			.init("Show Spelling & Grammar", keys: ["⌘", ":"]),
 			.init("Check Document Now", keys: ["⌘", ";"])
 		]),
+		KeyboardShortcutCategory(id: "markdown", title: "Markdown", items: [
+			.init("Toggle Markdown Preview", keys: ["⌃", "⌘", "P"]),
+			.init("Bold", keys: ["⌘", "B"]),
+			.init("Italic", keys: ["⌘", "I"]),
+			.init("Strikethrough", keys: ["⇧", "⌘", "X"]),
+			.init("Inline Code", keys: ["⌘", "E"]),
+			.init("Insert Link", keys: ["⌘", "K"]),
+			.init("Insert Image", keys: ["⇧", "⌘", "K"])
+		]),
 		KeyboardShortcutCategory(id: "find", title: "Find & Navigation", items: [
 			.init("Command Palette…", keys: ["⇧", "⌘", "P"]),
 			.init("Quick Open…", keys: ["⌘", "P"]),
@@ -711,6 +720,7 @@ struct KeyboardShortcutCategory: Identifiable
 			.init("Toggle Invisible Characters", keys: ["⇧", "⌘", "I"]),
 			.init("Toggle Minimap", keys: ["⌃", "⇧", "⌘", "M"]),
 			.init("Toggle Word Wrap", keys: ["⌃", "⌘", "W"]),
+			.init("Toggle Markdown Preview", keys: ["⌃", "⌘", "P"]),
 			.init("Info Bar: Hidden", keys: ["⌃", "⇧", "1"]),
 			.init("Info Bar: Floating HUD", keys: ["⌃", "⇧", "2"]),
 			.init("Info Bar: Status Bar", keys: ["⌃", "⇧", "3"]),

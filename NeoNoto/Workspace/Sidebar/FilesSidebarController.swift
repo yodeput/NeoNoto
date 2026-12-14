@@ -65,10 +65,12 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 
 		newDocumentButton.title = ""
 		newDocumentButton.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "New Document")?
-			.withSymbolConfiguration(.init(pointSize: 12.5, weight: .medium))
+			.withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
 		newDocumentButton.imagePosition = .imageOnly
-		newDocumentButton.bezelStyle = .inline
+		newDocumentButton.imageScaling = .scaleNone
+		newDocumentButton.bezelStyle = .regularSquare
 		newDocumentButton.isBordered = false
+		newDocumentButton.setButtonType(.momentaryChange)
 		newDocumentButton.focusRingType = .none
 		newDocumentButton.refusesFirstResponder = true
 		(newDocumentButton.cell as? NSButtonCell)?.highlightsBy = .contentsCellMask
@@ -196,11 +198,16 @@ final class FilesSidebarController: NSViewController, NSTableViewDataSource, NST
 	{
 		let selectedKey = entries.indices.contains(tableView.selectedRow) ? entries[tableView.selectedRow].key : nil
 		let query = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-		var opened = openDocuments().filter { !$0.isSessionClosed }
-		for draft in draftDocuments() + inactiveDocuments() where !draft.isSessionClosed && !opened.contains(where: { $0 === draft }) {
-			opened.append(draft)
+		var opened: [Document] = []
+		var seenDocURLs = Set<URL>()
+		for doc in openDocuments() + draftDocuments() + inactiveDocuments() where !doc.isSessionClosed {
+			if opened.contains(where: { $0 === doc }) { continue }
+			if let stdURL = doc.fileURL?.standardizedFileURL {
+				guard seenDocURLs.insert(stdURL).inserted else { continue }
+			}
+			opened.append(doc)
 		}
-		let openURLs = Set(opened.compactMap { $0.fileURL?.standardizedFileURL })
+		let openURLs = seenDocURLs
 		let visibleDocuments = opened.filter { query.isEmpty || $0.displayName.localizedStandardContains(query) }
 		var seen = Set<URL>()
 		let history = recentURLs().filter { url in

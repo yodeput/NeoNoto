@@ -798,21 +798,6 @@ final class EditorPanelController: NSViewController
 			copyNameItem.target = self
 			copyNameItem.image = NSImage(systemSymbolName: "textformat", accessibilityDescription: nil)
 			menu.addItem(copyNameItem)
-
-			let ancestors = ancestorFolderURLs(for: url)
-			if !ancestors.isEmpty {
-				menu.addItem(.separator())
-				for folderURL in ancestors {
-					let displayName = FileManager.default.displayName(atPath: folderURL.path)
-					let item = NSMenuItem(title: displayName, action: #selector(openAncestorFolder(_:)), keyEquivalent: "")
-					item.target = self
-					item.representedObject = folderURL
-					let icon = NSWorkspace.shared.icon(forFile: folderURL.path)
-					icon.size = NSSize(width: 16, height: 16)
-					item.image = icon
-					menu.addItem(item)
-				}
-			}
 		} else {
 			let saveItem = NSMenuItem(title: "Save…", action: #selector(saveActiveDocument(_:)), keyEquivalent: "")
 			saveItem.target = self
@@ -835,18 +820,6 @@ final class EditorPanelController: NSViewController
 		return menu
 	}
 
-	private func ancestorFolderURLs(for fileURL: URL) -> [URL]
-	{
-		var folders: [URL] = []
-		var current = fileURL.standardizedFileURL.deletingLastPathComponent()
-		while folders.count < 6 {
-			folders.append(current)
-			let parent = current.deletingLastPathComponent()
-			if parent.path == current.path { break }
-			current = parent
-		}
-		return folders
-	}
 
 	@objc private func renameActiveDocument(_ sender: Any?)
 	{
@@ -915,11 +888,6 @@ final class EditorPanelController: NSViewController
 		NSPasteboard.general.setString(name, forType: .string)
 	}
 
-	@objc private func openAncestorFolder(_ sender: NSMenuItem)
-	{
-		guard let folderURL = sender.representedObject as? URL else { return }
-		NSWorkspace.shared.open(folderURL)
-	}
 }
 
 @MainActor

@@ -191,6 +191,7 @@ class EditorView: NSTextView
 	var documentURL: URL? { didSet { refreshSyntaxHighlighting(); onSyntaxLanguageDidChange?() } }
 	var onSyntaxLanguageDidChange: (() -> Void)?
 	var onClipboardAction: ((ClipboardActionKind, String) -> Void)?
+	var onInterceptKeyDown: ((NSEvent) -> Bool)?
 	private var isHandlingPaste = false
 	var effectiveLanguage: EditorLanguage { syntaxLanguage ?? EditorLanguage.detect(url: documentURL) }
 	private var syntaxRevision = 0
@@ -274,13 +275,16 @@ class EditorView: NSTextView
 		guard let layout = layoutManager else { return }
 		let textLength = textStorage?.length ?? 0
 		let range = NSRange(location: 0, length: textLength)
-		layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
 
 		let language = effectiveLanguage
 		let palette = syntaxPalette
 		let currentTabWidth = Int(tabSize)
 		let shouldColorSyntax = language != .plainText && palette != nil && range.length <= SyntaxHighlighter.maximumUTF16Length
 		let shouldBuildMinimap = minimapView != nil && minimapView?.isHidden == false
+
+		if !shouldColorSyntax {
+			layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+		}
 
 		guard shouldColorSyntax || shouldBuildMinimap else { return }
 
@@ -300,7 +304,11 @@ class EditorView: NSTextView
 				DispatchQueue.main.async { [weak self] in
 					guard let self = self, self.syntaxRevision == revision else { return }
 					if shouldColorSyntax, let palette = palette, let layout = self.layoutManager {
+						let liveLength = self.textStorage?.length ?? 0
+						layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: liveLength))
 						for token in tokens {
+							let end = NSMaxRange(token.range)
+							guard token.range.location >= 0, end <= liveLength else { continue }
 							layout.addTemporaryAttributes([.foregroundColor: token.kind.color(in: palette)], forCharacterRange: token.range)
 						}
 					}
@@ -599,6 +607,9 @@ class EditorView: NSTextView
 
 	override func insertTab(_ sender: Any?)
 	{
+		if effectiveLanguage == .markdown && handleMarkdownListIndent(outdent: false) {
+			return
+		}
 		if usesSpacesForTabs
 		{
 			insertText(String.init(repeating: " ", count: Int(tabSize)), replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -607,6 +618,14 @@ class EditorView: NSTextView
 		{
 			super.insertTab(sender)
 		}
+	}
+
+	override func insertBacktab(_ sender: Any?)
+	{
+		if effectiveLanguage == .markdown && handleMarkdownListIndent(outdent: true) {
+			return
+		}
+		super.insertBacktab(sender)
 	}
 
 	func jumpToLine(lineNumber: Int) -> Bool
@@ -634,8 +653,36 @@ class EditorView: NSTextView
 		return success
 	}
 
+	override func performKeyEquivalent(with event: NSEvent) -> Bool
+	{
+		if effectiveLanguage == .markdown, window?.firstResponder === self {
+			let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+			if let chars = event.charactersIgnoringModifiers?.lowercased() {
+				if mods == .command {
+					switch chars {
+					case "b": markdownToggleBold(self); return true
+					case "i": markdownToggleItalic(self); return true
+					case "e": markdownToggleInlineCode(self); return true
+					case "k": markdownInsertLink(self); return true
+					default: break
+					}
+				} else if mods == [.command, .shift] {
+					switch chars {
+					case "x": markdownToggleStrikethrough(self); return true
+					case "k": markdownInsertImage(self); return true
+					default: break
+					}
+				}
+			}
+		}
+		return super.performKeyEquivalent(with: event)
+	}
+
 	override func keyDown(with event: NSEvent)
 	{
+		if let intercept = onInterceptKeyDown, intercept(event) {
+			return
+		}
 		let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 		if mods == .option && event.keyCode == UInt16(kVK_UpArrow) {
 			moveLinesUp(self)
@@ -643,6 +690,12 @@ class EditorView: NSTextView
 		}
 		if mods == .option && event.keyCode == UInt16(kVK_DownArrow) {
 			moveLinesDown(self)
+			return
+		}
+		if effectiveLanguage == .markdown,
+		   mods.isEmpty,
+		   (event.keyCode == UInt16(kVK_Return) || event.keyCode == UInt16(kVK_ANSI_KeypadEnter)),
+		   handleMarkdownSmartReturn() {
 			return
 		}
 		if event.keyCode == UInt16(kVK_Escape) && Preferences.instance.doubleEscToLeaveFullScreen
@@ -1020,5 +1073,401 @@ extension EditorView
 		guard result != raw else { return }
 		let newSel = sel.length > 0 ? NSRange(location: targetRange.location, length: (result as NSString).length) : NSRange(location: min(sel.location, (result as NSString).length), length: 0)
 		replaceTextInRange(targetRange, with: result, newSelection: newSel, actionName: actionName)
+	}
+}
+
+// MARK: - Markdown Editing & Smart Typing
+
+extension EditorView
+{
+	@IBAction func markdownToggleBold(_ sender: Any?) { toggleMarkdownInlineWrap(marker: "**", placeholder: "bold", actionName: "Bold") }
+	@IBAction func markdownToggleItalic(_ sender: Any?) { toggleMarkdownInlineWrap(marker: "*", placeholder: "italic", actionName: "Italic") }
+	@IBAction func markdownToggleStrikethrough(_ sender: Any?) { toggleMarkdownInlineWrap(marker: "~~", placeholder: "strikethrough", actionName: "Strikethrough") }
+	@IBAction func markdownToggleInlineCode(_ sender: Any?) { toggleMarkdownInlineWrap(marker: "`", placeholder: "code", actionName: "Inline Code") }
+	@IBAction func markdownToggleBulletList(_ sender: Any?) { toggleMarkdownLinePrefix(kind: .bullet) }
+	@IBAction func markdownToggleNumberedList(_ sender: Any?) { toggleMarkdownLinePrefix(kind: .numbered) }
+	@IBAction func markdownToggleTaskList(_ sender: Any?) { toggleMarkdownLinePrefix(kind: .task) }
+	@IBAction func markdownToggleBlockquote(_ sender: Any?) { toggleMarkdownLinePrefix(kind: .blockquote) }
+
+	func markdownDeleteRangeForSlashCommand(_ range: NSRange)
+	{
+		guard isEditable, let storage = textStorage else { return }
+		let clamped = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
+		guard clamped.length > 0 else { return }
+		if shouldChangeText(in: clamped, replacementString: "") {
+			storage.replaceCharacters(in: clamped, with: "")
+			didChangeText()
+			setSelectedRange(NSRange(location: clamped.location, length: 0))
+		}
+	}
+
+	func markdownCurrentLineHeadingLevel() -> Int
+	{
+		let ns = string as NSString
+		guard ns.length > 0 else { return 0 }
+		let loc = min(max(0, selectedRange().location), ns.length)
+		let lineRange = ns.lineRange(for: NSRange(location: loc, length: 0))
+		let line = ns.substring(with: lineRange).trimmingCharacters(in: .whitespaces)
+		let hashes = line.prefix { $0 == "#" }.count
+		guard hashes >= 1 && hashes <= 6 else { return 0 }
+		let after = line.dropFirst(hashes)
+		return (after.isEmpty || after.first == " " || after.first == "\t") ? hashes : 0
+	}
+
+	func markdownSetHeading(level: Int)
+	{
+		let clamped = max(0, min(6, level))
+		let ns = string as NSString
+		let sel = selectedRange()
+		let blockRange = effectiveLineBlockRange(for: sel, in: ns)
+		let raw = ns.substring(with: blockRange)
+		let ending = LineEnding.detect(in: string).ending.sequence
+		let hadTrailingNewline = raw.hasSuffix("\r\n") || raw.hasSuffix("\n") || raw.hasSuffix("\r")
+		let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+		var lines = normalized.components(separatedBy: "\n")
+		if hadTrailingNewline && lines.last == "" { lines.removeLast() }
+
+		let updated = lines.map { line -> String in
+			let stripped = stripLeadingHeading(from: line)
+			if clamped == 0 { return stripped }
+			return String(repeating: "#", count: clamped) + " " + stripped
+		}
+
+		var result = updated.joined(separator: ending)
+		if hadTrailingNewline { result += ending }
+		let resultLen = (result as NSString).length
+		let newCaret = blockRange.location + resultLen - (hadTrailingNewline ? (ending as NSString).length : 0)
+		let newSel = sel.length > 0 ? NSRange(location: blockRange.location, length: resultLen) : NSRange(location: newCaret, length: 0)
+		replaceTextInRange(blockRange, with: result, newSelection: newSel, actionName: clamped == 0 ? "Paragraph" : "Heading \(clamped)")
+	}
+
+	@IBAction func markdownInsertLink(_ sender: Any?)
+	{
+		let ns = string as NSString
+		let sel = selectedRange()
+		let selected = sel.length > 0 ? ns.substring(with: sel) : ""
+		let clipboard = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+		let clipboardIsURL = clipboard.hasPrefix("http://") || clipboard.hasPrefix("https://")
+
+		let label = selected.isEmpty ? "link text" : selected
+		let url = clipboardIsURL ? clipboard : "https://"
+		let inserted = "[\(label)](\(url))"
+
+		let newSel: NSRange
+		if selected.isEmpty {
+			newSel = NSRange(location: sel.location + 1, length: (label as NSString).length)
+		} else if !clipboardIsURL {
+			let urlStart = sel.location + 1 + (label as NSString).length + 2
+			newSel = NSRange(location: urlStart, length: (url as NSString).length)
+		} else {
+			newSel = NSRange(location: sel.location + (inserted as NSString).length, length: 0)
+		}
+		replaceTextInRange(sel, with: inserted, newSelection: newSel, actionName: "Insert Link")
+	}
+
+	@IBAction func markdownInsertImage(_ sender: Any?)
+	{
+		let ns = string as NSString
+		let sel = selectedRange()
+		let selected = sel.length > 0 ? ns.substring(with: sel) : ""
+		let alt = selected.isEmpty ? "alt text" : selected
+		let path = "image.png"
+		let inserted = "![\(alt)](\(path))"
+		let newSel: NSRange
+		if selected.isEmpty {
+			newSel = NSRange(location: sel.location + 2, length: (alt as NSString).length)
+		} else {
+			let pathStart = sel.location + 2 + (alt as NSString).length + 2
+			newSel = NSRange(location: pathStart, length: (path as NSString).length)
+		}
+		replaceTextInRange(sel, with: inserted, newSelection: newSel, actionName: "Insert Image")
+	}
+
+	@IBAction func markdownInsertCodeBlock(_ sender: Any?)
+	{
+		let ns = string as NSString
+		let sel = selectedRange()
+		let selected = sel.length > 0 ? ns.substring(with: sel) : ""
+		let needsLeadingNewline = sel.location > 0 && ns.character(at: sel.location - 1) != 10
+		let lead = needsLeadingNewline ? "\n" : ""
+		if selected.isEmpty {
+			let inserted = "\(lead)```\n\n```\n"
+			let caret = sel.location + (lead as NSString).length + 4
+			replaceTextInRange(sel, with: inserted, newSelection: NSRange(location: caret, length: 0), actionName: "Code Block")
+		} else {
+			let body = selected.hasSuffix("\n") ? selected : selected + "\n"
+			let inserted = "\(lead)```\n\(body)```\n"
+			let caret = sel.location + (lead as NSString).length + 3
+			replaceTextInRange(sel, with: inserted, newSelection: NSRange(location: caret, length: 0), actionName: "Code Block")
+		}
+	}
+
+	func markdownInsertTable(columns: Int, rows: Int)
+	{
+		let cols = max(1, min(10, columns))
+		let dataRows = max(1, min(20, rows))
+		let ns = string as NSString
+		let sel = selectedRange()
+		let needsLeadingNewline = sel.location > 0 && ns.character(at: sel.location - 1) != 10
+		let lead = needsLeadingNewline ? "\n\n" : ""
+
+		let header = "| " + (1...cols).map { "Header \($0)" }.joined(separator: " | ") + " |"
+		let sep = "| " + (1...cols).map { _ in "---" }.joined(separator: " | ") + " |"
+		let emptyRow = "| " + (1...cols).map { _ in "   " }.joined(separator: " | ") + " |"
+		var lines = [header, sep]
+		for _ in 0..<dataRows { lines.append(emptyRow) }
+		let inserted = lead + lines.joined(separator: "\n") + "\n"
+
+		let firstHeaderStart = sel.location + (lead as NSString).length + 2
+		let firstHeaderLen = ("Header 1" as NSString).length
+		replaceTextInRange(sel, with: inserted, newSelection: NSRange(location: firstHeaderStart, length: firstHeaderLen), actionName: "Insert Table")
+	}
+
+	@IBAction func markdownInsertHorizontalRule(_ sender: Any?)
+	{
+		let ns = string as NSString
+		let sel = selectedRange()
+		let needsLeadingNewline = sel.location > 0 && ns.character(at: sel.location - 1) != 10
+		let inserted = (needsLeadingNewline ? "\n\n" : "\n") + "---\n\n"
+		let caret = sel.location + (inserted as NSString).length
+		replaceTextInRange(sel, with: inserted, newSelection: NSRange(location: caret, length: 0), actionName: "Horizontal Rule")
+	}
+
+	private func toggleMarkdownInlineWrap(marker: String, placeholder: String, actionName: String)
+	{
+		let ns = string as NSString
+		let sel = selectedRange()
+		let mLen = (marker as NSString).length
+
+		if sel.length == 0 {
+			let inserted = marker + placeholder + marker
+			let newSel = NSRange(location: sel.location + mLen, length: (placeholder as NSString).length)
+			replaceTextInRange(sel, with: inserted, newSelection: newSel, actionName: actionName)
+			return
+		}
+
+		let selectedText = ns.substring(with: sel)
+		// Case 1: selection itself starts and ends with marker -> unwrap
+		if selectedText.count >= marker.count * 2 && selectedText.hasPrefix(marker) && selectedText.hasSuffix(marker) {
+			let inner = String(selectedText.dropFirst(marker.count).dropLast(marker.count))
+			replaceTextInRange(sel, with: inner, newSelection: NSRange(location: sel.location, length: (inner as NSString).length), actionName: actionName)
+			return
+		}
+
+		// Case 2: characters immediately outside selection match marker -> unwrap
+		if sel.location >= mLen && NSMaxRange(sel) + mLen <= ns.length {
+			let before = ns.substring(with: NSRange(location: sel.location - mLen, length: mLen))
+			let after = ns.substring(with: NSRange(location: NSMaxRange(sel), length: mLen))
+			if before == marker && after == marker {
+				let outerRange = NSRange(location: sel.location - mLen, length: sel.length + mLen * 2)
+				replaceTextInRange(outerRange, with: selectedText, newSelection: NSRange(location: outerRange.location, length: sel.length), actionName: actionName)
+				return
+			}
+		}
+
+		// Wrap selection
+		let wrapped = marker + selectedText + marker
+		replaceTextInRange(sel, with: wrapped, newSelection: NSRange(location: sel.location + mLen, length: sel.length), actionName: actionName)
+	}
+
+	private enum MarkdownLinePrefixKind
+	{
+		case bullet, numbered, task, blockquote
+		var actionName: String {
+			switch self {
+			case .bullet: return "Bullet List"
+			case .numbered: return "Numbered List"
+			case .task: return "Task List"
+			case .blockquote: return "Blockquote"
+			}
+		}
+	}
+
+	private func toggleMarkdownLinePrefix(kind: MarkdownLinePrefixKind)
+	{
+		let ns = string as NSString
+		let sel = selectedRange()
+		let blockRange = effectiveLineBlockRange(for: sel, in: ns)
+		let raw = ns.substring(with: blockRange)
+		let ending = LineEnding.detect(in: string).ending.sequence
+		let hadTrailingNewline = raw.hasSuffix("\r\n") || raw.hasSuffix("\n") || raw.hasSuffix("\r")
+		let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+		var lines = normalized.components(separatedBy: "\n")
+		if hadTrailingNewline && lines.last == "" { lines.removeLast() }
+
+		let nonEmpty = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+		let allMatch = !nonEmpty.isEmpty && nonEmpty.allSatisfy { lineMatchesPrefix($0, kind: kind) }
+
+		var numberCounter = 1
+		let updated = lines.map { line -> String in
+			let trimmed = line.trimmingCharacters(in: .whitespaces)
+			if trimmed.isEmpty && lines.count > 1 { return line }
+			let indent = String(line.prefix { $0 == " " || $0 == "\t" })
+			let body = String(line.dropFirst(indent.count))
+			if allMatch {
+				return indent + stripMarkdownPrefix(body, kind: kind)
+			}
+			let cleanBody = (kind == .blockquote) ? body : stripAnyListPrefix(body)
+			switch kind {
+			case .bullet: return "\(indent)- \(cleanBody)"
+			case .task: return "\(indent)- [ ] \(cleanBody)"
+			case .blockquote: return "\(indent)> \(cleanBody)"
+			case .numbered:
+				let item = "\(indent)\(numberCounter). \(cleanBody)"
+				numberCounter += 1
+				return item
+			}
+		}
+
+		var result = updated.joined(separator: ending)
+		if hadTrailingNewline { result += ending }
+		let resultLen = (result as NSString).length
+		let newCaret = blockRange.location + resultLen - (hadTrailingNewline ? (ending as NSString).length : 0)
+		let newSel = sel.length > 0 ? NSRange(location: blockRange.location, length: resultLen) : NSRange(location: newCaret, length: 0)
+		replaceTextInRange(blockRange, with: result, newSelection: newSel, actionName: kind.actionName)
+	}
+
+	private func lineMatchesPrefix(_ line: String, kind: MarkdownLinePrefixKind) -> Bool
+	{
+		let body = line.trimmingCharacters(in: .whitespaces)
+		switch kind {
+		case .task:
+			return body.range(of: "^[-*+] \\[[ xX]\\] ", options: .regularExpression) != nil
+		case .bullet:
+			if body.range(of: "^[-*+] \\[[ xX]\\] ", options: .regularExpression) != nil { return false }
+			return body.range(of: "^[-*+] ", options: .regularExpression) != nil
+		case .numbered:
+			return body.range(of: "^\\d+[.)] ", options: .regularExpression) != nil
+		case .blockquote:
+			return body.hasPrefix("> ") || body == ">"
+		}
+	}
+
+	private func stripMarkdownPrefix(_ body: String, kind: MarkdownLinePrefixKind) -> String
+	{
+		switch kind {
+		case .task:
+			return body.replacingOccurrences(of: "^[-*+] \\[[ xX]\\] ", with: "", options: .regularExpression)
+		case .bullet:
+			return body.replacingOccurrences(of: "^[-*+] ", with: "", options: .regularExpression)
+		case .numbered:
+			return body.replacingOccurrences(of: "^\\d+[.)] ", with: "", options: .regularExpression)
+		case .blockquote:
+			if body.hasPrefix("> ") { return String(body.dropFirst(2)) }
+			if body.hasPrefix(">") { return String(body.dropFirst(1)) }
+			return body
+		}
+	}
+
+	private func stripAnyListPrefix(_ body: String) -> String
+	{
+		var s = body
+		s = s.replacingOccurrences(of: "^[-*+] \\[[ xX]\\] ", with: "", options: .regularExpression)
+		s = s.replacingOccurrences(of: "^[-*+] ", with: "", options: .regularExpression)
+		s = s.replacingOccurrences(of: "^\\d+[.)] ", with: "", options: .regularExpression)
+		return s
+	}
+
+	private func stripLeadingHeading(from line: String) -> String
+	{
+		line.replacingOccurrences(of: "^#{1,6}[ \t]+", with: "", options: .regularExpression)
+	}
+
+	private func handleMarkdownListIndent(outdent: Bool) -> Bool
+	{
+		let ns = string as NSString
+		let sel = selectedRange()
+		guard sel.length == 0 else { return false }
+		let lineRange = ns.lineRange(for: NSRange(location: sel.location, length: 0))
+		let line = ns.substring(with: lineRange)
+		let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+		let isListLine = trimmed.range(of: "^(?:[-*+] |\\d+[.)] )", options: .regularExpression) != nil
+		guard isListLine else { return false }
+		if outdent { decreaseIndentation() } else { increaseIndentation() }
+		return true
+	}
+
+	private func handleMarkdownSmartReturn() -> Bool
+	{
+		let ns = string as NSString
+		let sel = selectedRange()
+		guard sel.length == 0 else { return false }
+		let lineRange = ns.lineRange(for: NSRange(location: sel.location, length: 0))
+		var contentEnd = NSMaxRange(lineRange)
+		while contentEnd > lineRange.location {
+			let ch = ns.character(at: contentEnd - 1)
+			if ch == 10 || ch == 13 { contentEnd -= 1 } else { break }
+		}
+		// Only smart-continue when caret is at end of the line
+		guard sel.location == contentEnd else { return false }
+		let lineText = ns.substring(with: NSRange(location: lineRange.location, length: contentEnd - lineRange.location))
+
+		// 1. Task list item: - [ ] or - [x]
+		if let match = firstRegexMatch("^([ \t]*)([-*+])[ \t]+\\[[ xX]\\][ \t]*(.*)$", in: lineText) {
+			let indent = match[1]
+			let bullet = match[2]
+			let rest = match[3]
+			if rest.trimmingCharacters(in: .whitespaces).isEmpty {
+				replaceTextInRange(NSRange(location: lineRange.location, length: contentEnd - lineRange.location), with: "", newSelection: NSRange(location: lineRange.location, length: 0), actionName: "Clear List Item")
+			} else {
+				let next = "\n\(indent)\(bullet) [ ] "
+				replaceTextInRange(sel, with: next, newSelection: NSRange(location: sel.location + (next as NSString).length, length: 0), actionName: "New Task Item")
+			}
+			return true
+		}
+
+		// 2. Unordered list item: - / * / +
+		if let match = firstRegexMatch("^([ \t]*)([-*+])[ \t]+(.*)$", in: lineText) {
+			let indent = match[1]
+			let bullet = match[2]
+			let rest = match[3]
+			if rest.trimmingCharacters(in: .whitespaces).isEmpty {
+				replaceTextInRange(NSRange(location: lineRange.location, length: contentEnd - lineRange.location), with: "", newSelection: NSRange(location: lineRange.location, length: 0), actionName: "Clear List Item")
+			} else {
+				let next = "\n\(indent)\(bullet) "
+				replaceTextInRange(sel, with: next, newSelection: NSRange(location: sel.location + (next as NSString).length, length: 0), actionName: "New List Item")
+			}
+			return true
+		}
+
+		// 3. Ordered list item: 1. / 1)
+		if let match = firstRegexMatch("^([ \t]*)(\\d+)([.)])[ \t]+(.*)$", in: lineText) {
+			let indent = match[1]
+			let number = (Int(match[2]) ?? 1) + 1
+			let delim = match[3]
+			let rest = match[4]
+			if rest.trimmingCharacters(in: .whitespaces).isEmpty {
+				replaceTextInRange(NSRange(location: lineRange.location, length: contentEnd - lineRange.location), with: "", newSelection: NSRange(location: lineRange.location, length: 0), actionName: "Clear List Item")
+			} else {
+				let next = "\n\(indent)\(number)\(delim) "
+				replaceTextInRange(sel, with: next, newSelection: NSRange(location: sel.location + (next as NSString).length, length: 0), actionName: "New List Item")
+			}
+			return true
+		}
+
+		// 4. Blockquote: > ...
+		if let match = firstRegexMatch("^([ \t]*>)[ \t]?(.*)$", in: lineText) {
+			let prefix = match[1]
+			let rest = match[2]
+			if rest.trimmingCharacters(in: .whitespaces).isEmpty {
+				replaceTextInRange(NSRange(location: lineRange.location, length: contentEnd - lineRange.location), with: "", newSelection: NSRange(location: lineRange.location, length: 0), actionName: "Clear Blockquote")
+			} else {
+				let next = "\n\(prefix) "
+				replaceTextInRange(sel, with: next, newSelection: NSRange(location: sel.location + (next as NSString).length, length: 0), actionName: "Continue Blockquote")
+			}
+			return true
+		}
+
+		return false
+	}
+
+	private func firstRegexMatch(_ pattern: String, in text: String) -> [String]? {
+		guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
+		let ns = text as NSString
+		guard let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return nil }
+		return (0..<match.numberOfRanges).map { idx in
+			let r = match.range(at: idx)
+			return r.location != NSNotFound ? ns.substring(with: r) : ""
+		}
 	}
 }

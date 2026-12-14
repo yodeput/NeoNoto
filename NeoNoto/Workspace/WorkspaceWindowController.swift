@@ -415,6 +415,17 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 				let insertIndex = fileMenu.items.firstIndex(where: { $0.action == #selector(NSDocumentController.openDocument(_:)) }).map { $0 + 1 } ?? 0
 				fileMenu.insertItem(quickOpen, at: insertIndex)
 			}
+			if !fileMenu.items.contains(where: { $0.action == #selector(WorkspaceWindow.exportMarkdownAsHTML(_:)) })
+			{
+				let exportHTML = NSMenuItem(title: "Export Markdown as HTML…", action: #selector(WorkspaceWindow.exportMarkdownAsHTML(_:)), keyEquivalent: "")
+				let exportPDF = NSMenuItem(title: "Export Markdown as PDF…", action: #selector(WorkspaceWindow.exportMarkdownAsPDF(_:)), keyEquivalent: "")
+				let insertIndex = fileMenu.items.firstIndex(where: { $0.action == #selector(NSApplication.runPageLayout(_:)) })
+					?? fileMenu.items.firstIndex(where: { $0.action == #selector(NSDocument.printDocument(_:)) })
+					?? fileMenu.items.count
+				fileMenu.insertItem(NSMenuItem.separator(), at: insertIndex)
+				fileMenu.insertItem(exportPDF, at: insertIndex)
+				fileMenu.insertItem(exportHTML, at: insertIndex)
+			}
 		}
 		if let editMenu = mainMenu.items.first(where: { $0.title == "Edit" })?.submenu,
 		   let findMenu = editMenu.items.first(where: { $0.title == "Find" })?.submenu,
@@ -454,6 +465,22 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 				let insertIndex = viewMenu.items.firstIndex(where: { $0.action == #selector(EditorViewController.toggleMinimap(_:)) }).map { $0 + 1 } ?? viewMenu.items.count
 				viewMenu.insertItem(wordWrap, at: insertIndex)
 			}
+			if !viewMenu.items.contains(where: { $0.action == #selector(WorkspaceWindow.toggleMarkdownPreview(_:)) })
+			{
+				let togglePreview = NSMenuItem(title: "Show Markdown Preview", action: #selector(WorkspaceWindow.toggleMarkdownPreview(_:)), keyEquivalent: "p")
+				togglePreview.keyEquivalentModifierMask = [.command, .control]
+				let modeSubmenuItem = NSMenuItem(title: "Markdown View", action: nil, keyEquivalent: "")
+				let modeMenu = NSMenu(title: "Markdown View")
+				modeMenu.addItem(NSMenuItem(title: "Editor", action: #selector(WorkspaceWindow.setMarkdownEditorMode(_:)), keyEquivalent: ""))
+				modeMenu.addItem(NSMenuItem(title: "Split View", action: #selector(WorkspaceWindow.setMarkdownSplitMode(_:)), keyEquivalent: ""))
+				modeMenu.addItem(NSMenuItem(title: "Preview", action: #selector(WorkspaceWindow.setMarkdownPreviewOnlyMode(_:)), keyEquivalent: ""))
+				modeSubmenuItem.submenu = modeMenu
+				let toggleFormatBar = NSMenuItem(title: "Hide Markdown Formatting Bar", action: #selector(WorkspaceWindow.toggleMarkdownToolbar(_:)), keyEquivalent: "")
+				let insertIndex = viewMenu.items.firstIndex(where: { $0.action == #selector(WorkspaceWindow.toggleWordWrap(_:)) }).map { $0 + 1 } ?? viewMenu.items.count
+				viewMenu.insertItem(toggleFormatBar, at: insertIndex)
+				viewMenu.insertItem(modeSubmenuItem, at: insertIndex)
+				viewMenu.insertItem(togglePreview, at: insertIndex)
+			}
 		}
 	}
 
@@ -492,6 +519,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 			      self.activeExpandedEditor === editor,
 			      (!self.userManuallyResizedHeight || !self.userManuallyResizedWidth) else { return }
 			self.expandWindowToFitIfNeeded(editor, animated: false)
+		}
+		editor.onMarkdownModeDidChange = { [weak self] in
+			self?.updateEditorToolbar()
+		}
+		editor.onSyntaxLanguageUpdated = { [weak self] in
+			self?.updateEditorToolbar()
 		}
 		setContentController(editor)
 		editor.restoreViewState()
@@ -642,8 +675,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSD
 	{
 		guard let doc = (try? NSDocumentController.shared.openUntitledDocumentAndDisplay(true)) as? Document else { return }
 		let editor = doc.prepareEditor().textView
+		editor?.syntaxLanguage = .markdown
 		editor?.insertText("# Untitled\n\n", replacementRange: NSRange(location: 0, length: 0))
 		editor?.setSelectedRange(NSRange(location: 2, length: 8))
+		updateEditorToolbar()
 	}
 
 	private func createNewDocumentFromClipboard()
@@ -744,26 +779,27 @@ final class WelcomeViewController: NSViewController
 		detail.textColor = .secondaryLabelColor
 		detail.alignment = .center
 
-		let newButton = NSButton(title: "New Document", target: self, action: #selector(newDocumentClicked(_:)))
-		newButton.image = NSImage(systemSymbolName: "doc.badge.plus", accessibilityDescription: nil)?
-			.withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-		newButton.imagePosition = .imageLeading
-		newButton.bezelStyle = .rounded
-		newButton.controlSize = .large
-		newButton.bezelColor = .controlAccentColor
-		newButton.toolTip = "New Document (⌘N)"
-
-		let openButton = NSButton(title: "Open…", target: self, action: #selector(openDocumentClicked(_:)))
-		openButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)?
-			.withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-		openButton.imagePosition = .imageLeading
-		openButton.bezelStyle = .rounded
-		openButton.controlSize = .large
-		openButton.toolTip = "Open… (⌘O)"
+		let newButton = primaryActionButton(
+			title: "New Document",
+			symbol: "doc.badge.plus",
+			isPrimary: true,
+			toolTip: "New Document (⌘N)",
+			action: #selector(newDocumentClicked(_:))
+		)
+		let openButton = primaryActionButton(
+			title: "Open…",
+			symbol: "folder",
+			isPrimary: false,
+			toolTip: "Open… (⌘O)",
+			action: #selector(openDocumentClicked(_:))
+		)
 
 		let primaryButtons = NSStackView(views: [newButton, openButton])
 		primaryButtons.orientation = .horizontal
+		primaryButtons.alignment = .centerY
+		primaryButtons.distribution = .fillEqually
 		primaryButtons.spacing = 10
+		primaryButtons.translatesAutoresizingMaskIntoConstraints = false
 
 		let markdownBtn = quickActionButton(title: "New Markdown", symbol: "text.document", action: #selector(newMarkdownClicked(_:)))
 		let clipboardBtn = quickActionButton(title: "New from Clipboard", symbol: "doc.on.clipboard", action: #selector(newFromClipboardClicked(_:)))
@@ -812,6 +848,7 @@ final class WelcomeViewController: NSViewController
 			dropOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -14),
 			appIconView.widthAnchor.constraint(equalToConstant: 64),
 			appIconView.heightAnchor.constraint(equalToConstant: 64),
+			primaryButtons.widthAnchor.constraint(equalToConstant: 300),
 			recentSection.widthAnchor.constraint(equalToConstant: 300),
 			recentListStack.widthAnchor.constraint(equalTo: recentSection.widthAnchor),
 			stack.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
@@ -835,6 +872,32 @@ final class WelcomeViewController: NSViewController
 	}
 
 	deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+	private func primaryActionButton(
+		title: String,
+		symbol: String,
+		isPrimary: Bool,
+		toolTip: String,
+		action: Selector
+	) -> NSButton
+	{
+		let button = NSButton(title: title, target: self, action: action)
+		button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
+			.withSymbolConfiguration(.init(pointSize: 12.5, weight: .medium))
+		button.imagePosition = .imageLeading
+		button.imageHugsTitle = true
+		button.imageScaling = .scaleProportionallyDown
+		button.bezelStyle = .push
+		button.controlSize = .large
+		button.font = .systemFont(ofSize: 13, weight: .medium)
+		if isPrimary {
+			button.bezelColor = .controlAccentColor
+			button.keyEquivalent = "\r"
+		}
+		button.toolTip = toolTip
+		button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+		return button
+	}
 
 	private func quickActionButton(title: String, symbol: String, action: Selector) -> NSButton
 	{
@@ -1562,6 +1625,17 @@ final class QuickOpenPanelController: NSWindowController, NSTextFieldDelegate, N
 				QuickOpenItem(title: "Toggle Minimap", subtitle: "View", symbolName: "chart.bar.doc.horizontal", shortcut: "⌃⇧⌘M", kind: .command { doc.editorController?.toggleMinimap(nil) }),
 				QuickOpenItem(title: "Toggle Word Wrap", subtitle: "View", symbolName: "text.word.spacing", shortcut: "⌃⌘W", kind: .command { Preferences.instance.wrapsLines.toggle() }),
 			])
+			if doc.editorController?.isMarkdownDocument == true {
+				list.append(contentsOf: [
+					QuickOpenItem(title: "Toggle Markdown Preview", subtitle: "Markdown", symbolName: "rectangle.split.2x1", shortcut: "⌃⌘P", kind: .command { doc.editorController?.toggleMarkdownPreview(nil) }),
+					QuickOpenItem(title: "Toggle Markdown Formatting Bar", subtitle: "Markdown", symbolName: "bold", shortcut: "", kind: .command { doc.editorController?.toggleMarkdownToolbar(nil) }),
+					QuickOpenItem(title: "Markdown: Editor Only", subtitle: "Markdown", symbolName: "doc.plaintext", shortcut: "", kind: .command { doc.editorController?.setMarkdownPreviewMode(.editor) }),
+					QuickOpenItem(title: "Markdown: Split View", subtitle: "Markdown", symbolName: "rectangle.split.2x1", shortcut: "", kind: .command { doc.editorController?.setMarkdownPreviewMode(.split) }),
+					QuickOpenItem(title: "Markdown: Preview Only", subtitle: "Markdown", symbolName: "doc.richtext", shortcut: "", kind: .command { doc.editorController?.setMarkdownPreviewMode(.preview) }),
+					QuickOpenItem(title: "Export Markdown as HTML…", subtitle: "File", symbolName: "doc.badge.arrow.up", shortcut: "", kind: .command { doc.editorController?.exportMarkdownAsHTML(nil) }),
+					QuickOpenItem(title: "Export Markdown as PDF…", subtitle: "File", symbolName: "doc.richtext", shortcut: "", kind: .command { doc.editorController?.exportMarkdownAsPDF(nil) }),
+				])
+			}
 		}
 		return list
 	}
