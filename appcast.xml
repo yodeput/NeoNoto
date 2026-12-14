@@ -6,14 +6,14 @@
     <description>Most recent changes to NeoNoto</description>
     <language>en</language>
     <item>
-      <title>Version 1.0.0</title>
-      <sparkle:releaseNotesLink>https://yodeput.github.io/NeoNoto/releases/v1.0.0.html</sparkle:releaseNotesLink>
-      <pubDate>Sun, 13 Dec 2026 04:44:36 +0000</pubDate>
-      <sparkle:version>3</sparkle:version>
-      <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
-        <enclosure url="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-arm64.dmg" sparkle:os="arm64" sparkle:edSignature="qL3WxK7MFl0YtKda1A653BuvBH0eY3euxS8+0Pji+96kOSq47H3+jbmRNF/qIW4XxHIGmvonGvZinSaRFhpXAA==" length="10755419" type="application/octet-stream" />
-        <enclosure url="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-intel.dmg" sparkle:os="x86_64" sparkle:edSignature="1q+b0DK7y5neqLGriyFVfwD97n5Z0yP8otIx52d8KsC/uIAPLxA0+02Cc/iBmmr2TSwiLWCWHGImdHgGVQbVDg==" length="10841700" type="application/octet-stream" />
-        <enclosure url="https://github.com/yodeput/NeoNoto/releases/download/v1.0.0/NeoNoto-1.0.0-universal.dmg" sparkle:edSignature="q8xpGcZHsV7Sz3EKWZYEd9khCsyGY5H8fEBkMBTn6PgwneAdSVqL17A2nx4qAXGR6GxlSRj6PFA6sTQIIzR9Aw==" length="12450234" type="application/octet-stream" />
+      <title>Version 1.1.0</title>
+      <sparkle:releaseNotesLink>https://yodeput.github.io/NeoNoto/releases/v1.1.0.html</sparkle:releaseNotesLink>
+      <pubDate>Mon, 14 Dec 2026 05:07:21 +0000</pubDate>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+        <enclosure url="https://github.com/yodeput/NeoNoto/releases/download/v1.1.0/NeoNoto-1.1.0-arm64.dmg" sparkle:os="arm64" sparkle:edSignature="/T3+5z1wW7iqPSl123PE9SQS7rNrV7UP4VF0NBKOPr5e8gJhj853auva75UwT+4yfczxPwKxS91RptttXglJBQ==" length="11297599" type="application/octet-stream" />
+        <enclosure url="https://github.com/yodeput/NeoNoto/releases/download/v1.1.0/NeoNoto-1.1.0-intel.dmg" sparkle:os="x86_64" sparkle:edSignature="eIuM0NBNv3abtVA5Uo5cxxoTfn3hKevDIjCL8BKOzo65vKVmpfNtaoKBnfBLNVfiiW2MN/QL+hgitO4ZyJHTCA==" length="11402787" type="application/octet-stream" />
+        <enclosure url="https://github.com/yodeput/NeoNoto/releases/download/v1.1.0/NeoNoto-1.1.0-universal.dmg" sparkle:edSignature="jTs3ddEMX81IhBFEaVbnGLUuw2AuvVYqbVDuRe1Qq/oyDmkd98P/5sXLP+h6n38aYBMfShJEBpwTAkaVYbIpDQ==" length="13207753" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
